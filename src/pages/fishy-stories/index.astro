@@ -32,7 +32,7 @@ const stories = entries.map((e) => {
   };
 });
 // Stops: "random but fixed", filled from the oldest story upwards. 4 = 40%, 3 = 35%, 2 = 17%, 1 = 8%.
-const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };   // mixed well, so short names ("1", "2"…) also spread
 const sizeFor = (seed: string) => { const r = hash(seed); return r < 0.40 ? 4 : r < 0.75 ? 3 : r < 0.92 ? 2 : 1; };
 const oldestFirst = [...stories].reverse();
 const groups: (typeof stories)[] = [];
@@ -246,7 +246,7 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
   const topH = () => topBar?.offsetHeight ?? 64;
   const setTop = () => document.documentElement.style.setProperty('--top-h', `${topH()}px`);
   const rows = () => Array.from(box.querySelectorAll<HTMLElement>('[data-row]')).filter((r) => !r.hidden);
-  const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+  const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };   // mixed well, so short names ("1", "2"…) also spread
 
   const sizeFor = (seed: string, phone: boolean) => { const r = hash(seed); return r < 0.40 ? 4 : r < (phone ? 0.83 : 0.75) ? 3 : (phone || r < 0.92) ? 2 : 1; };
   const allCards = Array.from(box.querySelectorAll<HTMLElement>('.jr-card'));   // newest first

@@ -58,7 +58,7 @@ const title = kind === 'article' ? 'Other helpful knowledge' : 'More from my jou
 // After a story the suggestions are postcards pinned on a cork board (diary style); after an article the normal cards.
 const board = kind === 'story';
 const galleryLabels = board ? await getGalleryLabels() : [];
-const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 const TILTS = [-2.2, 1.6, -1.2, 2, -1.6, 1.2];
 const STAMPS = ['/logo.svg', '/images/gourami-piece.svg'];
 function postcard(i: Item) {
