@@ -4,21 +4,29 @@
 
 /* Colours: warm cream, gold accent. Links and buttons stay blue; top bar, logo and footer text keep their look. */
 :root:has(.diary) {
+  --water: #B26D0E; --ink: #3A2E20; --muted: #7A6650;   /* no blue on these pages: links, icons, numbers, boxes in gold-brown */
   --bg: #FBF4E6; --line: #EADBBF; --gold: #E0961A; --stream: #9FD3EE;
   --beige: #EEDDBC; --beige-ink: #4A3B28; --note-ink: #3A3226;
   --paper: #FFFDF7; --frame: #FFFFFF; --margin: rgb(224 150 26 / .45); --rule: rgb(159 211 238 / .32);
   --hand: Caveat, cursive;
 }
 :root[data-theme="dark"]:has(.diary) {
+  --water: #F4A81D;
   --bg: #2E2620; --surface: #3A3029; --line: #54463A; --ink: #F3EAD9; --muted: #C4B49A; --gold: #F4A81D; --stream: #2F6F92;
   --beige: #E8DCC4; --beige-ink: #3A2E20; --paper: #4A3D32; --frame: #EFE7D8; --margin: rgb(244 168 29 / .35); --rule: rgb(159 211 238 / .10);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):has(.diary) {
-    --bg: #2E2620; --surface: #3A3029; --line: #54463A; --ink: #F3EAD9; --muted: #C4B49A; --gold: #F4A81D; --stream: #2F6F92;
+    --water: #F4A81D;
+  --bg: #2E2620; --surface: #3A3029; --line: #54463A; --ink: #F3EAD9; --muted: #C4B49A; --gold: #F4A81D; --stream: #2F6F92;
     --beige: #E8DCC4; --beige-ink: #3A2E20; --paper: #4A3D32; --frame: #EFE7D8; --margin: rgb(244 168 29 / .35); --rule: rgb(159 211 238 / .10);
   }
 }
+/* The top menu is the site's signature: it keeps its blue (the line on the current / pointed item) */
+:root:has(.diary) header.site { --water: #0a6aa6; }
+:root[data-theme="dark"]:has(.diary) header.site { --water: #4fc3f7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):has(.diary) header.site { --water: #4fc3f7; } }
+
 /* very subtle paper grain on the background */
 body:has(.diary) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45  0 0 0 0 .35  0 0 0 0 .2  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E"); }
 
@@ -105,3 +113,6 @@ body:has(.diary) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:
 /* Sign-off */
 .st-sign { font: 700 2rem/1.1 var(--hand); color: var(--gold); margin: 2rem 0 .2rem; }
 .st-sign span { display: block; font-size: 1.6rem; color: var(--muted); margin-left: 1.2rem; }
+
+/* Gallery tiles in "More from my journey": the photo count bubble in warm brown instead of navy */
+.diary .tile .count { background: rgb(58 40 22 / .6); }

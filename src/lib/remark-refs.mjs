@@ -39,8 +39,10 @@ const short = (s, n) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '
 function entry(r) {
   const who = [r.author, r.authors].map((s) => String(s ?? '').trim()).filter(Boolean).join(', ');
   const when = String(r.published ?? '').trim();
-  const title = String(r.title ?? '').trim();
   const link = String(r.link ?? '').trim();
+  const src = String(r.source ?? '').trim();
+  // Only a Short name filled in: show the Short name as the title (otherwise the line would stay empty)
+  const title = String(r.title ?? '').trim() || (!who && !when && !link && !src ? String(r.short ?? '').trim() : '');
   const parts = [];
   if (who || when) parts.push(`<span class="ref-who">${esc(who)}${when ? ` (${esc(when)})` : ''}.</span>`);
   if (title) parts.push(link ? `<a class="ref-title" href="${esc(link)}" target="_blank" rel="noopener">${esc(title)}</a>.` : `<span class="ref-title">${esc(title)}</span>.`);
