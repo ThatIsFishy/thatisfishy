@@ -3,7 +3,8 @@ import { getCollection } from 'astro:content';
 import ArticleCard from './ArticleCard.astro';
 import StoryCard from './StoryCard.astro';
 import GalleryTile from './GalleryTile.astro';
-import { getLabels, getGallery, noticeOf } from '../lib/content';
+import Postcard from './Postcard.astro';
+import { getLabels, getGallery, noticeOf, getGalleryLabels, galleryLabelsOf, labelsOf, colorOf, coverOf, plainText, fmtDate, hasTextNotice } from '../lib/content';
 
 // Three suggestions at the very end of an article or a Fishy Story (always the last block before the footer).
 // Same cards as "While you wait"; a small script picks new ones on every visit.
@@ -53,8 +54,45 @@ function pick(pools: string[][]): string[] {
 const first = pick(slots);
 const used = items.filter((i) => slots.some((s) => s.includes(i.key)));
 const title = kind === 'article' ? 'Other helpful knowledge' : 'More from my journey';
+
+// After a story the suggestions are postcards pinned on a cork board (diary style); after an article the normal cards.
+const board = kind === 'story';
+const galleryLabels = board ? await getGalleryLabels() : [];
+const hash = (t: string) => { let h = 2166136261; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const TILTS = [-2.2, 1.6, -1.2, 2, -1.6, 1.2];
+const STAMPS = ['/logo.svg', '/images/gourami-piece.svg'];
+function postcard(i: Item) {
+  const n = i.node;
+  const base = { tilt: TILTS[Math.floor(hash(i.key) * TILTS.length)], stamp: STAMPS[Math.floor(Math.random() * STAMPS.length)] };
+  if (i.kind === 'article') {
+    const own = labelsOf(n, labels), cover = coverOf(n.data);
+    return { ...base, href: `/knowledge-center/${n.id}/`, title: n.data.title, intro: plainText(n.data.intro ?? n.data.description),
+      labels: own.map((l) => ({ name: l.data.name, color: colorOf(l) })), image: cover?.image, alt: cover?.alt, source: cover?.source,
+      wip: hasTextNotice(n.body) ? 'Readable, more coming…' : '' };
+  }
+  if (i.kind === 'story') {
+    const cover = coverOf(n.data);
+    return { ...base, href: `/fishy-stories/${n.id}/`, title: n.data.title, intro: plainText(n.data.intro ?? n.data.description), date: fmtDate(n.data.date),
+      image: cover?.image, alt: cover?.alt, source: cover?.source, wip: hasTextNotice(n.body) ? 'Readable, more coming…' : '' };
+  }
+  const own = galleryLabelsOf(n, galleryLabels), photo = n.data.photos[0];
+  return { ...base, href: `/gallery/#${n.id}`, title: n.data.title, intro: plainText(n.data.intro ?? n.data.description),
+    labels: own.map((l) => ({ name: l.data.name, color: colorOf(l) })), image: photo.image, alt: photo.alt, source: photo.source, count: n.data.photos.length };
+}
 ---
-{first.length > 0 && (
+{first.length > 0 && board && (
+  <section class="rec rel board" data-rel data-slots={JSON.stringify(slots)} data-pagefind-ignore="all" aria-label={title}>
+    <h2 class="board-note"><span class="pc-pin" aria-hidden="true"></span>{title}</h2>
+    <div class="pc-row">
+      {used.map((i) => (
+        <div class="rec-item" data-key={i.key} hidden={!first.includes(i.key)} style={first.includes(i.key) ? `order:${first.indexOf(i.key)}` : undefined}>
+          <Postcard {...postcard(i)} />
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+{first.length > 0 && !board && (
   <section class="rec rel" data-rel data-slots={JSON.stringify(slots)} data-pagefind-ignore="all">
     <div class="section-head">
       <h2><svg class="bub" aria-hidden="true"><use href="#bub" /></svg> {title}</h2>
@@ -87,5 +125,17 @@ const title = kind === 'article' ? 'Other helpful knowledge' : 'More from my jou
       el.style.order = at < 0 ? '' : String(at);
     });
   });
+
+  // Postcards: when a wide photo leaves white space above it, its source label sits in that space (not on the photo)
+  function placeLabels() {
+    document.querySelectorAll<HTMLElement>('.pc-img').forEach((w) => {
+      const img = w.querySelector('img'), label = w.querySelector<HTMLElement>('.src');
+      if (!img || !label || !img.complete || !img.offsetHeight) return;
+      const gap = (w.parentElement!.clientHeight - img.offsetHeight) / 2;
+      w.classList.toggle('label-above', gap >= label.offsetHeight + 6);
+    });
+  }
+  document.querySelectorAll('.pc-img img').forEach((i) => i.addEventListener('load', placeLabels));
+  addEventListener('load', placeLabels); addEventListener('resize', placeLabels); placeLabels();
 </script>
 

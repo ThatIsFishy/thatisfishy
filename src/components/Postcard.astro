@@ -1,0 +1,40 @@
+---
+import { SOURCES, type Source } from '../consts';
+
+// One suggestion on the cork board at the end of a Fishy Story ("More from my journey"):
+// a classic postcard, slightly tilted, pinned with a pin in the colour of its first label (grey without a label).
+// Left: the photo in its own shape (a wide photo gets white space above and below, and its source label sits in
+// that space; a standing photo fills the height). No photo: the gold gourami. Right: the back of the postcard
+// with a random stamp (the logo or the gourami), then date / labels / title / introduction, and address lines.
+interface Props {
+  href: string; title: string; intro?: string; date?: string;
+  labels?: { name: string; color: string }[];
+  image?: string; alt?: string; source?: Source; count?: number; wip?: string;
+  tilt: number; stamp: string;
+}
+const { href, title, intro = '', date = '', labels = [], image, alt = '', source, count = 0, wip = '', tilt, stamp } = Astro.props;
+const pin = labels[0]?.color ?? '#8f8f8f';
+---
+<a class="pc" href={href} style={`--tilt:${tilt}deg; --pin:${pin}`}>
+  <span class="pc-pin" aria-hidden="true"></span>
+  <span class="pc-photo">
+    {image
+      ? (
+        <span class="pc-img">
+          <img src={image} alt={alt} loading="lazy" decoding="async" />
+          {source && <span class={`src src-${source}`} data-pagefind-ignore><svg class="bub srcb" aria-hidden="true"><use href="#bub" /></svg>{SOURCES[source]}</span>}
+        </span>
+      )
+      : <span class="pc-nophoto"><img src="/images/gourami-piece.svg" alt="" loading="lazy" /></span>}
+  </span>
+  <span class="pc-back">
+    <span class="pc-stamp" aria-hidden="true"><img src={stamp} alt="" loading="lazy" /></span>
+    {date && <span class="pc-date">{date}</span>}
+    {labels.length > 0 && <span class="pc-tags">{labels.map((l) => <span class="tag" data-c="" style={`--tc:${l.color}`}>{l.name}</span>)}</span>}
+    <span class="pc-title">{title}</span>
+    {intro && <span class="pc-intro">{intro}</span>}
+    {count > 1 && <span class="pc-more">{count} photos</span>}
+    {wip && <span class="pc-more">{wip}</span>}
+    <span class="pc-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+  </span>
+</a>
