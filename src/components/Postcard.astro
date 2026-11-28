@@ -34,7 +34,7 @@ const pin = labels[0]?.color ?? '#8f8f8f';
     <span class="pc-title">{title}</span>
     {intro && <span class="pc-intro">{intro}</span>}
     {count > 1 && <span class="pc-more">{count} photos</span>}
-    {wip && <span class="pc-more">{wip}</span>}
     <span class="pc-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+    {wip && <span class="pc-wip"><svg width="26" height="26" aria-hidden="true" focusable="false"><use href="#nl-base" width="100%" height="100%" /></svg>{wip}</span>}
   </span>
 </a>

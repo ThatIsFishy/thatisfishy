@@ -152,7 +152,7 @@ body:has(.diary) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:
 .pc-img.label-above .src { top: auto; bottom: calc(100% + 4px); left: 0; }
 .pc-nophoto { display: grid; place-items: center; width: 100%; height: 100%; background: #F6EBD3; }
 .pc-nophoto img { width: 60%; height: auto; }
-.pc-back { position: relative; flex: 1; display: grid; align-content: start; gap: .25rem; min-width: 0; overflow: hidden; border-left: 1px solid #E2D4BC; margin-left: 8px; padding: .3rem .1rem .2rem .7rem; font-family: var(--body); }
+.pc-back { position: relative; flex: 1; display: flex; flex-direction: column; gap: .25rem; min-width: 0; overflow: hidden; border-left: 1px solid #E2D4BC; margin-left: 8px; padding: .3rem .1rem .2rem .7rem; font-family: var(--body); }
 .pc-stamp {
   /* a real stamp: coloured stamp paper with the perforated (zigzag) edge, a white picture panel in the middle */
   --stamp: #F4D08A; position: absolute; top: .2rem; right: .1rem; width: 56px; height: 64px; box-sizing: border-box; padding: 5px;
@@ -170,6 +170,9 @@ body:has(.diary) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:
 .pc-title { font: 600 .95rem/1.25 var(--head); color: #2E2419; padding-right: 3.6rem; }
 .pc-intro { font-size: .78rem; line-height: 1.45; color: #6A5844; }
 .pc-more { font-size: .72rem; color: #8A7658; }
+/* unfinished page: the shrimp and its text at the bottom right of the postcard */
+.pc-wip { margin-top: auto; padding-top: .4rem; align-self: flex-end; white-space: nowrap; display: flex; align-items: center; gap: .3rem; font-size: .72rem; color: #8A7658; }
+.pc-wip svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--water); }
 .pc-lines { display: grid; gap: .55rem; margin-top: .4rem; }
 .pc-lines i { display: block; height: 1px; background: #E2D4BC; }
 @media (max-width: 52rem) {
@@ -177,3 +180,6 @@ body:has(.diary) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:
   .board .pc-row { grid-template-columns: 1fr; max-width: 28rem; margin: 0 auto; }
   .board .board-note { font-size: 1.5rem; }
 }
+/* "← All Fishy Stories" on a story page: no underline, only on hover */
+.diary .back a { text-decoration: none; }
+.diary .back a:hover, .diary .back a:focus-visible { text-decoration: underline; }
