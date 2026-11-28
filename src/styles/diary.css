@@ -154,14 +154,16 @@ body:has(.diary) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:
 .pc-nophoto img { width: 60%; height: auto; }
 .pc-back { position: relative; flex: 1; display: grid; align-content: start; gap: .25rem; min-width: 0; overflow: hidden; border-left: 1px solid #E2D4BC; margin-left: 8px; padding: .3rem .1rem .2rem .7rem; font-family: var(--body); }
 .pc-stamp {
-  /* perforated edge only (the picture in the middle stays whole and sharp) */
-  position: absolute; top: .2rem; right: .1rem; width: 54px; height: 62px; box-sizing: border-box; padding: 5px; display: grid; place-items: center; background: #fff;
+  /* a real stamp: coloured stamp paper with the perforated (zigzag) edge, a white picture panel in the middle */
+  --stamp: #F4D08A; position: absolute; top: .2rem; right: .1rem; width: 56px; height: 64px; box-sizing: border-box; padding: 5px;
+  display: grid; place-items: center; background: var(--stamp);
   -webkit-mask: radial-gradient(circle 3px at 3px 3px, #0000 98%, #000) -3px -3px / 8px 8px padding-box, linear-gradient(#000 0 0) content-box;
   mask: radial-gradient(circle 3px at 3px 3px, #0000 98%, #000) -3px -3px / 8px 8px padding-box, linear-gradient(#000 0 0) content-box;
-  filter: drop-shadow(0 1px 1px rgb(60 40 10 / .25));
+  filter: drop-shadow(0 1px 1.5px rgb(60 40 10 / .45));
 }
-.pc-stamp::before { content: ''; position: absolute; inset: 5px; border: 1px solid #E2D4BC; }
-.pc-stamp img { position: relative; width: 38px; height: auto; display: block; }
+.pc-stamp:has(img[src*="logo"]) { --stamp: #BFE0F2; }   /* light blue behind the logo, gold behind the gourami */
+.pc-stamp::before { content: ''; position: absolute; inset: 6px; background: #fff; border: 1px solid color-mix(in srgb, var(--stamp) 60%, #7a5a30); }
+.pc-stamp img { position: relative; width: 36px; height: auto; display: block; }
 .pc-date { font: 600 .8rem var(--head); color: #8A7658; padding-right: 3.6rem; }
 .pc-tags { display: flex; flex-wrap: wrap; gap: .3rem; padding-right: 3.6rem; }
 .pc-tags .tag { font-size: .72rem; padding: .05rem .5rem; }
