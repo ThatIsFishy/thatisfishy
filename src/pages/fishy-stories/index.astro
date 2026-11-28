@@ -193,8 +193,8 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
   .jr-wipbox { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .7rem -.9rem -.35rem; padding: .45rem .9rem 0; border-top: 1px solid color-mix(in srgb, var(--beige-ink) 22%, transparent); }
   .jr-wip { flex: none; width: 26px; height: 26px; color: #B97A12; }
   .jr-wiptxt { font: 600 1.1rem/1.05 var(--hand); color: color-mix(in srgb, var(--beige-ink) 80%, transparent); }
-  .jr-token { position: absolute; left: 0; top: 0; width: 58px; height: 83px; pointer-events: none; z-index: 4; transition: transform .35s ease-out; }
-  @media (prefers-reduced-motion: reduce) { .jr-token { transition: none; } .jr-card:hover .jr-photo { transform: rotate(var(--r)); } }
+  .jr-token { position: absolute; left: 0; top: 0; width: 58px; height: 83px; pointer-events: none; z-index: 4; }
+  @media (prefers-reduced-motion: reduce) { .jr-card:hover .jr-photo { transform: rotate(var(--r)); } }
   .jr-token { filter: drop-shadow(0 4px 4px rgb(60 40 10 / .25)); }
   /* nature pieces and milestone boards: fixed, never move */
   .jr-piece { position: absolute; z-index: 1; width: 64px; height: 77px; pointer-events: none; }
@@ -418,9 +418,22 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     const target = Math.min(Math.max(innerHeight * 0.55 - r.top, 120), box.scrollHeight - 120);
     let lo = 0, hi = total;
     for (let k = 0; k < 26; k++) { const mid = (lo + hi) / 2; (water.getPointAtLength(mid).y < target ? (lo = mid) : (hi = mid)); }
-    const p = water.getPointAtLength(lo);
-    token.style.transform = `translate(${p.x - token.clientWidth / 2}px, ${p.y - token.clientHeight * 0.93}px)`;
+    // the gourami swims ALONG the river to its new spot (never straight across the page), also when scrolling fast
+    want = lo;
+    if (force === true || still.matches || cur < 0) { cur = lo; setToken(); }
+    else if (!swimming) { swimming = true; requestAnimationFrame(swim); }
     updateBar();
+  }
+  let cur = -1, want = 0, swimming = false;
+  function setToken() {
+    const p = water.getPointAtLength(cur);
+    token.style.transform = `translate(${p.x - token.clientWidth / 2}px, ${p.y - token.clientHeight * 0.93}px)`;
+  }
+  function swim() {
+    const d = want - cur;
+    cur = Math.abs(d) < 1 ? want : cur + d * 0.2;
+    setToken();
+    if (cur !== want) requestAnimationFrame(swim); else swimming = false;
   }
 
   // the bar: sticky; "newest" hidden at the very top, "oldest" hidden when the first story is on screen
