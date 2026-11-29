@@ -298,6 +298,16 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     return xs;
   }
 
+  // points along the river by distance (see "table" in draw)
+  let table: { s: number; x: number; y: number }[] = [];
+  const riverLength = () => table[table.length - 1]?.s ?? 0;
+  function riverAt(len: number) {
+    let lo = 0, hi = table.length - 1;
+    if (hi < 1) return { x: 0, y: 0 };
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; (table[m].s < len ? (lo = m) : (hi = m)); }
+    const a = table[lo], b = table[hi], f = b.s > a.s ? Math.min(1, Math.max(0, (len - a.s) / (b.s - a.s))) : 0;
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  }
   function draw() {
     regroup();
     box.querySelectorAll('.jr-mark, .jr-piece, .jr-sign').forEach((m) => m.remove());
@@ -317,9 +327,17 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     pts.forEach((p) => P.push(p.top, { x: p.x, y: p.y }, p.bot));
     P.push({ x: sx, y: endY });
     let d = `M${P[0].x} ${P[0].y}`;
+    // the river is also kept as a list of points (every few pixels), because asking the browser for points on a long path is slow
+    table = [{ s: 0, x: P[0].x, y: P[0].y }];
     for (let i = 0; i < P.length - 1; i++) {
       const p0 = P[i - 1] ?? P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] ?? p2;
-      d += ` C${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6} ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6} ${p2.x} ${p2.y}`;
+      const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6, c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+      d += ` C${c1x} ${c1y} ${c2x} ${c2y} ${p2.x} ${p2.y}`;
+      for (let k = 1; k <= 64; k++) {
+        const t = k / 64, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
+        const x = a * p1.x + b * c1x + c * c2x + e * p2.x, y = a * p1.y + b * c1y + c * c2y + e * p2.y, q = table[table.length - 1];
+        table.push({ s: q.s + Math.hypot(x - q.x, y - q.y), x, y });
+      }
     }
     water.setAttribute('d', d);
     // the notes cover the start and the end of the river
@@ -334,29 +352,40 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     });
     decorate(list, pts);
     place(true);
+    drawnW = box.clientWidth; drawnH = box.scrollHeight;
   }
 
   // Nature pieces (1–2 per stop) and milestone boards in free space. Fixed: chosen from the stop's own number.
   function decorate(list: HTMLElement[], pts: { x: number; y: number }[]) {
     const W = box.clientWidth;
-    const len = water.getTotalLength();
+    const len = riverLength();
     const river: { x: number; y: number }[] = [];
-    for (let s = 0; s <= len; s += 18) river.push(water.getPointAtLength(s));
-    const taken: DOMRect[] = [];
+    for (let s = 0; s <= len; s += 18) river.push(riverAt(s));
+    type Box = { left: number; top: number; right: number; bottom: number };
+    const taken: Box[] = [];
+    const bx = (x: number, y: number, w: number, h: number): Box => ({ left: x, top: y, right: x + w, bottom: y + h });
     const boxR = box.getBoundingClientRect();
-    const rel = (r: DOMRect) => new DOMRect(r.left - boxR.left, r.top - boxR.top, r.width, r.height);
+    const rel = (r: DOMRect) => bx(r.left - boxR.left, r.top - boxR.top, r.width, r.height);
     box.querySelectorAll<HTMLElement>('.jr-card, .jr-snote:not([hidden])').forEach((c) => taken.push(rel(c.getBoundingClientRect())));
+    // only the river points and taken places near the stop being decorated are checked (fast also with many stories)
+    let nearTaken: Box[] = taken, nearRiver = river;
+    const take = (r: Box) => { taken.push(r); nearTaken.push(r); };
     const free = (x: number, y: number, w: number, h: number, m = 14) => {
       if (x < 4 || x + w > W - 4) return false;
-      for (const r of taken) if (x < r.right + m && x + w > r.left - m && y < r.bottom + m && y + h > r.top - m) return false;
-      for (const p of river) if (p.x > x - 22 && p.x < x + w + 22 && p.y > y - 22 && p.y < y + h + 22) return false;
+      for (const r of nearTaken) if (x < r.right + m && x + w > r.left - m && y < r.bottom + m && y + h > r.top - m) return false;
+      for (const p of nearRiver) if (p.x > x - 22 && p.x < x + w + 22 && p.y > y - 22 && p.y < y + h + 22) return false;
       return true;
     };
+    // new pieces are collected first and added in one go (adding them one by one made the browser re-measure the page every time)
+    const add = document.createDocumentFragment();
     const pw = narrow.matches ? 44 : 64, ph = narrow.matches ? 53 : 77;
     const recent: string[] = [];
     list.forEach((row, i) => {
       const key = row.dataset.key ?? String(i);
       const t = narrow.matches ? row.offsetTop - 145 : row.offsetTop - 60, b = narrow.matches ? row.offsetTop - 4 : row.offsetTop + row.offsetHeight + 90;
+      const lo = row.offsetTop - 260, hi = row.offsetTop + row.offsetHeight + 260;
+      nearTaken = taken.filter((r) => r.bottom > lo && r.top < hi);
+      nearRiver = river.filter((p) => p.y > lo && p.y < hi);
       const spots: { x: number; y: number }[] = [];
       for (let y = t; y < b - ph; y += narrow.matches ? 10 : 22) for (let x = 6; x < W - pw; x += narrow.matches ? 10 : 22) spots.push({ x, y });
       // milestone board first, as close to the stop's bubble as possible
@@ -374,8 +403,8 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
         if (s) {
           const el = document.createElement('div'); el.className = 'jr-sign';
           el.innerHTML = `<svg viewBox="0 0 128 98" width="128" height="98"><g filter="url(#wood)"><rect x="60" y="50" width="8" height="40" fill="#B8956A"/><ellipse cx="64" cy="92" rx="20" ry="5" fill="#B8956A"/><ellipse cx="64" cy="89" rx="20" ry="5" fill="#EED8B0"/><rect x="2" y="10" width="124" height="50" rx="5" fill="#B8956A"/><rect x="2" y="6" width="124" height="50" rx="5" fill="#EED8B0"/><rect x="2" y="6" width="124" height="50" rx="5" fill="none" stroke="#D2B17F" stroke-width="2"/><circle cx="12" cy="16" r="2" fill="#B8956A"/><circle cx="116" cy="16" r="2" fill="#B8956A"/></g></svg><span class="t">${ms}</span>`;
-          el.dataset.key = key; el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; box.appendChild(el);
-          taken.push(new DOMRect(s.x, s.y, sw, sh));
+          el.dataset.key = key; el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; add.appendChild(el);
+          take(bx(s.x, s.y, sw, sh));
         }
       }
       // phone: a stop with 1 or 3 stories leaves an empty place next to the last story: one more piece goes there
@@ -389,7 +418,7 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
           recent.push(name);
           const el = document.createElement('div'); el.className = 'jr-piece jr-piece-big';
           el.innerHTML = `<svg viewBox="0 0 60 72" width="64" height="77">${PIECES[name]}</svg>`;
-          el.style.left = `${cx - 32}px`; el.style.top = `${cy - 38}px`; box.appendChild(el);
+          el.style.left = `${cx - 32}px`; el.style.top = `${cy - 38}px`; add.appendChild(el);
         }
       }
       const count = narrow.matches ? (hash(key + 'n') < 0.5 ? 1 : 2) : (hash(key + 'n') < 0.5 ? 2 : 3);
@@ -402,10 +431,11 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
         const s = ok[Math.floor(hash(key + 's' + k) * ok.length)];
         const el = document.createElement('div'); el.className = 'jr-piece';
         el.innerHTML = `<svg viewBox="0 0 60 72" width="${pw}" height="${ph}">${PIECES[name]}</svg>`;
-        el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; box.appendChild(el);
-        taken.push(new DOMRect(s.x, s.y, pw, ph));
+        el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; add.appendChild(el);
+        take(bx(s.x, s.y, pw, ph));
       }
     });
+    box.appendChild(add);
   }
 
   // the gourami game piece stands on the river near the middle of the screen
@@ -414,10 +444,10 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     // reduce motion: the gourami stays where it is while scrolling (first: the newest stop)
     if (still.matches && placed && force !== true) { updateBar(); return; }
     placed = true;
-    const r = box.getBoundingClientRect(), total = water.getTotalLength();
+    const r = box.getBoundingClientRect(), total = riverLength();
     const target = Math.min(Math.max(innerHeight * 0.55 - r.top, 120), box.scrollHeight - 120);
     let lo = 0, hi = total;
-    for (let k = 0; k < 26; k++) { const mid = (lo + hi) / 2; (water.getPointAtLength(mid).y < target ? (lo = mid) : (hi = mid)); }
+    for (let k = 0; k < 26; k++) { const mid = (lo + hi) / 2; (riverAt(mid).y < target ? (lo = mid) : (hi = mid)); }
     // the gourami swims ALONG the river to its new spot (never straight across the page), also when scrolling fast
     want = lo;
     if (force === true || still.matches || cur < 0) { cur = lo; setToken(); }
@@ -426,7 +456,7 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
   }
   let cur = -1, want = 0, swimming = false;
   function setToken() {
-    const p = water.getPointAtLength(cur);
+    const p = riverAt(cur);
     token.style.transform = `translate(${p.x - token.clientWidth / 2}px, ${p.y - token.clientHeight * 0.93}px)`;
   }
   function swim() {
@@ -516,8 +546,10 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     go(sign.getBoundingClientRect().top + scrollY - innerHeight / 2 + 60);
   }));
   setTop(); if (topBar && 'ResizeObserver' in window) new ResizeObserver(setTop).observe(topBar);
-  addEventListener('scroll', () => place(), { passive: true }); addEventListener('resize', draw);
-  addEventListener('load', draw); draw();
+  let drawnW = 0, drawnH = 0;
+  const redraw = () => { if (box.clientWidth !== drawnW || box.scrollHeight !== drawnH) draw(); };
+  addEventListener('scroll', () => place(), { passive: true }); addEventListener('resize', redraw);
+  addEventListener('load', redraw); draw();
   }
   if (document.querySelector('[data-journey]')) river();
 </script>
