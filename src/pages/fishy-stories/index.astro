@@ -120,7 +120,7 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
         <ellipse cx="100" cy="250" rx="52" ry="15" fill="#EED8B0"/><ellipse cx="100" cy="250" rx="36" ry="9" fill="none" stroke="#DDBF8E" stroke-width="2"/>
         <rect x="93" y="150" width="14" height="102" rx="4" fill="#D2B17F"/>
         <circle cx="100" cy="94" r="70" fill="#B8956A"/><circle cx="100" cy="88" r="70" fill="#EED8B0"/>
-        <g fill="none" stroke="#DDBF8E" stroke-width="2.2"><path d="M34 46 Q100 32 166 50"/><path d="M30 76 Q100 64 170 82"/><path d="M30 116 Q100 104 170 122"/><path d="M40 144 Q100 132 160 150"/></g>
+        <clipPath id="jr-tokclip"><circle cx="100" cy="88" r="66"/></clipPath><g fill="none" stroke="#DDBF8E" stroke-width="2.2" clip-path="url(#jr-tokclip)"><path d="M34 46 Q100 32 166 50"/><path d="M30 76 Q100 64 170 82"/><path d="M30 116 Q100 104 170 122"/><path d="M40 144 Q100 132 160 150"/></g>
         <circle cx="100" cy="88" r="67" fill="none" stroke="#D2B17F" stroke-width="3"/>
         <image href="/images/gourami-piece.svg" x="40" y="52" width="120" height="76"/>
       </svg>
