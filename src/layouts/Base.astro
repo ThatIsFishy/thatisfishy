@@ -9,6 +9,13 @@ import '@fontsource/lora/400.css';
 import '@fontsource/lora/400-italic.css';
 import '@fontsource/lora/600.css';
 import '@fontsource/lora/700.css';
+// The fonts every page needs at once are asked for together with the page (no waiting, less jumping text)
+import oswald500 from '@fontsource/oswald/files/oswald-latin-500-normal.woff2?url';
+import oswald600 from '@fontsource/oswald/files/oswald-latin-600-normal.woff2?url';
+import oswald700 from '@fontsource/oswald/files/oswald-latin-700-normal.woff2?url';
+import lora400 from '@fontsource/lora/files/lora-latin-400-normal.woff2?url';
+import caveat600 from '@fontsource/caveat/files/caveat-latin-600-normal.woff2?url';
+import caveat700 from '@fontsource/caveat/files/caveat-latin-700-normal.woff2?url';
 import SideBubbles from '../components/SideBubbles.astro';
 import Break1 from '../components/Break1.astro';
 import { SITE_NAME, SITE_URL, TAGLINE, START_YEAR, SHOW_SHOPS, SHOW_RATING } from '../consts';
@@ -16,8 +23,9 @@ import { getLabels, hasLabel, getGalleryLabels, hasGalleryLabel, colorOf, getAll
 
 // index: put this page in the site search. kind: the small label in search results. image: a picture for the result.
 // labels / status: shown in the search results (up to 5 labels after the title; a small "Readable, more coming…" or "Nothing here yet…" box).
-interface Props { title?: string; description?: string; noindex?: boolean; index?: boolean; kind?: string; image?: string; labels?: { name: string; color: string }[]; status?: 'wip' | 'empty'; }
-const { title, description: rawDescription = TAGLINE, noindex = false, index = false, kind = 'Page', image, labels: searchLabels = [], status } = Astro.props;
+interface Props { title?: string; description?: string; noindex?: boolean; index?: boolean; kind?: string; image?: string; labels?: { name: string; color: string }[]; status?: 'wip' | 'empty'; hand?: boolean; }
+const { title, description: rawDescription = TAGLINE, noindex = false, index = false, kind = 'Page', image, labels: searchLabels = [], status, hand = false } = Astro.props;
+const fontFiles = [oswald500, oswald600, oswald700, lora400, ...(hand ? [caveat600, caveat700] : [])];
 // The description may come from the Introduction text, which can hold headings and links: use plain text.
 const description = plainText(rawDescription) || TAGLINE;
 const fullTitle = title ? `${title} – ${SITE_NAME}` : `${SITE_NAME} – ${TAGLINE}`;
@@ -73,6 +81,7 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {fontFiles.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />

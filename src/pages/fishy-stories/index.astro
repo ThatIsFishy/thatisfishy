@@ -43,7 +43,7 @@ const milestones = stories.filter((s) => s.m);
 const wipText = { wip: 'Readable, more coming…', empty: 'Nothing here yet…' } as Record<string, string>;
 const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
 ---
-<Base title={data.title} description={data.description ?? data.intro} image={coverOf(data)?.image}>
+<Base hand title={data.title} description={data.description ?? data.intro} image={coverOf(data)?.image}>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <filter id="wood" x="-10%" y="-10%" width="120%" height="120%">
@@ -93,7 +93,8 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
       </div>
     </div>
 
-    <div class="journey" data-journey>
+    <noscript><style>.journey.wait { visibility: visible; }</style></noscript>
+    <div class="journey wait" data-journey>
       <svg class="jr-stream" aria-hidden="true"><path class="jr-water" /></svg>
       <div class="jr-snote jr-snote-top" data-pagefind-ignore>The journey continues…</div>
       {stops.map((stop, i) => (
@@ -193,6 +194,8 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
   .jr-wipbox { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .7rem -.9rem -.35rem; padding: .45rem .9rem 0; border-top: 1px solid color-mix(in srgb, var(--beige-ink) 22%, transparent); }
   .jr-wip { flex: none; width: 26px; height: 26px; color: #B97A12; }
   .jr-wiptxt { font: 600 1.1rem/1.05 var(--hand); color: color-mix(in srgb, var(--beige-ink) 80%, transparent); }
+  /* the river shows when it is fully drawn (fonts ready), so it never appears half-drawn */
+  .journey.wait { visibility: hidden; }
   .jr-token { position: absolute; left: 0; top: 0; width: 58px; height: 83px; pointer-events: none; z-index: 4; }
   @media (prefers-reduced-motion: reduce) { .jr-card:hover .jr-photo { transform: rotate(var(--r)); } }
   .jr-token { filter: drop-shadow(0 4px 4px rgb(60 40 10 / .25)); }
@@ -550,6 +553,8 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
   const redraw = () => { if (box.clientWidth !== drawnW || box.scrollHeight !== drawnH) draw(); };
   addEventListener('scroll', () => place(), { passive: true }); addEventListener('resize', redraw);
   addEventListener('load', redraw); draw();
+  const shown = () => { redraw(); box.classList.remove('wait'); };
+  Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1200))]).then(shown);
   }
   if (document.querySelector('[data-journey]')) river();
 </script>
