@@ -16,7 +16,7 @@ showUpdated: false
 updated: ''
 cover: null
 notice: empty
-comingSoonMessage: A hand-picked list of local aquarium shops, to help you find where to buy. I don’t sell anything here. It isn’t ready yet, so check back soon.
+comingSoonMessage: I am still working on the features of the Shop Finder and perfecting them. I am visiting shops, and the first ones will appear here soon.
 references: []
 useful_heading: ''
 ---
