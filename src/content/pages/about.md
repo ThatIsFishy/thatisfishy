@@ -4,16 +4,16 @@ menu: both
 position: 60
 footerPosition: 10
 description: ''
-intro: |-
-  Welcome to That Is Fishy!
-  A little about me and my aquarium journey
-showDate: false
-date: 2026-11-23
+intro: 'On this page you can get to know me better: my background, and how I ended up with this hobby and this blog. You can also read about the main purpose of this site, and how I would like to help anyone who is in the same shoes.'
+showDate: true
+date: 2026-12-01
 showUpdated: false
 updated: ''
 cover: null
 notice: none
 comingSoonMessage: ''
+references: []
+useful_heading: ''
 ---
 
 # **Welcome to That Is Fishy!**
