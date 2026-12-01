@@ -3,7 +3,7 @@ title: About Fishy
 menu: both
 position: 60
 footerPosition: 10
-description: ''
+description: Who is behind That Is Fishy? Get to know me better, and read how I would like to help anyone who is in the same shoes as I was.
 intro: Who is behind That Is Fishy? Here you can get to know me better. What is my background, and how did I end up with this hobby and this blog, starting in 2026 with no one to ask for help? You can also read about the main purpose of this site, and how I would like to help anyone who is in the same shoes as I was.
 showDate: true
 date: 2026-12-01
