@@ -3,13 +3,20 @@ title: Rating System
 menu: footer
 position: 100
 footerPosition: 30
-description: How shops in the Shop Finder are rated, and what the scores mean.
-intro: Every shop in the Shop Finder is rated in the same way. This page explains how.
-showDate: false
-date: 2026-11-22
+description: ''
+intro: |-
+  The heart of the [Shop Finder](/shop-finder/) is the rating system. On this page you can read about the whole method and how I evaluate each shop. I am trying to make a subjective impression as objective as possible. I use this method for every shop that I have visited, without exception, so you can be sure that every shop is evaluated from the same reference point. Of course, it is impossible to visit every shop, but I try my best. I visit a shop as a normal customer, and a rating shows my experience on that day. If I visit again and something has changed, I update the rating.
+
+  Important to know: the method itself is also still under development. I will share it with you as soon as the Shop Finder goes live.
+
+  If you have suggestions to improve it, or want to add an extra point of view, [write to me](/contact/).
+showDate: true
+date: 2026-12-01
 showUpdated: false
 updated: ''
 cover: null
 notice: empty
 comingSoonMessage: The way I rate aquarium shops, written down so you can see exactly how a score is reached. It isn’t ready yet, so check back soon. I have to improve it
+references: []
+useful_heading: ''
 ---
