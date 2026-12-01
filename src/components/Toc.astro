@@ -1,11 +1,11 @@
 ---
-// "On this page": a table of contents at the start of the Main text, built from its headings (H2 and H3).
+// "On this page": a table of contents at the start of the Main text, built from its headings (H2, H3 and H4).
 // Only when the Main text has 3 or more headings. Always closed when the page opens.
 // While the Main text is read it sticks under the top menu as a thin bar and shows the page title.
 // Open: click the bar. Close: click the bar again, click a heading (it scrolls there), click outside, or Esc.
 interface Props { headings?: { depth: number; slug: string; text: string }[]; title?: string; }
 const { headings = [], title = '' } = Astro.props;
-const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const items = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
 ---
 {items.length >= 3 && (
   <nav class="toc" aria-label="On this page" data-toc data-pagefind-ignore>
@@ -18,7 +18,7 @@ const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
       <span class="toc-arrow" aria-hidden="true">▾</span>
     </button>
     <ol class="toc-list" hidden>
-      {items.map((h) => <li class:list={['toc-item', { 'toc-h3': h.depth === 3 }]}><a href={`#${h.slug}`}>{h.text}</a></li>)}
+      {items.map((h) => <li class:list={['toc-item', { 'toc-h3': h.depth === 3, 'toc-h4': h.depth === 4 }]}><a href={`#${h.slug}`}>{h.text}</a></li>)}
     </ol>
   </nav>
 )}
@@ -50,9 +50,10 @@ const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
     color: var(--ink); font: 400 1rem var(--body); text-align: left;
   }
   .toc-item.toc-h3 a { padding-left: 2rem; }   /* H3: same size, one step in */
+  .toc-item.toc-h4 a { padding-left: 3.4rem; }   /* H4: same size, two steps in */
   .toc-item a:hover, .toc-item a:focus-visible { background: color-mix(in srgb, var(--water) 12%, var(--surface)); }
   /* A heading reached from the list is not hidden under the menu and the bar. */
-  .main-text .prose :is(h2, h3) { scroll-margin-top: calc(var(--top-h, 4rem) + 4rem); }
+  .main-text .prose :is(h2, h3, h4) { scroll-margin-top: calc(var(--top-h, 4rem) + 4rem); }
 </style>
 
 <script>

@@ -61,7 +61,7 @@ collections:
         hint: "Pick one or more labels, or none (then the article only shows under All). You can also add a new label here with Add Label."
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble and hides the Main text on the page (you can still edit it). None shows the Main text. For a text that is only partly ready, use Insert > Coming soon in the Main text instead." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The article. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The article. Use Insert for Photo, Section break, Coming soon and Source." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -123,7 +123,7 @@ collections:
           - { label: Photo main text, name: body, widget: markdown, required: false, buttons: [bold, italic, link, bulleted-list, numbered-list], editor_components: [], hint: "Optional. Shown in the big photo view, under the line with a bubble." }
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble and hides the Main text on the page (you can still edit it). None shows the Main text. For a text that is only partly ready, use Insert > Coming soon in the Main text instead." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The story. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The story. Use Insert for Photo, Section break, Coming soon and Source." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -193,7 +193,7 @@ collections:
               - { label: "External source (orange)", value: external }
             hint: "Required. Shown as a coloured label on the photo."
           - { label: "Credit or link (external photos)", name: credit, widget: string, required: false, hint: "Who made it, or a web address starting with https://. Shown under the photo." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The explanation. Shown on the right when someone clicks the photo, and under the photos on the photo's own page." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The explanation. Shown on the right when someone clicks the photo, and under the photos on the photo's own page." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -269,7 +269,7 @@ collections:
           - { label: Photo main text, name: body, widget: markdown, required: false, buttons: [bold, italic, link, bulleted-list, numbered-list], editor_components: [], hint: "Optional. Shown in the big photo view, under the line with a bubble." }
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble, with three things to read below it, and hides the Main text and articles (you can still edit them). None shows the Main text and the articles." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "Shown under the line with a bubble, above the articles. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "Shown under the line with a bubble, above the articles. Use Insert for Photo, Section break, Coming soon and Source." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -331,7 +331,7 @@ collections:
           - { label: Photo main text, name: body, widget: markdown, required: false, buttons: [bold, italic, link, bulleted-list, numbered-list], editor_components: [], hint: "Optional. Shown in the big photo view, under the line with a bubble." }
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble, with three things to read below it, and hides the Main text and photos (you can still edit them). None shows the Main text and the photos." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "Shown under the line with a bubble, above the photos. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "Shown under the line with a bubble, above the photos. Use Insert for Photo, Section break, Coming soon and Source." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -425,7 +425,7 @@ collections:
           - { label: Photo main text, name: body, widget: markdown, required: false, buttons: [bold, italic, link, bulleted-list, numbered-list], editor_components: [], hint: "Optional. Shown in the big photo view, under the line with a bubble." }
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble and hides the Main text on the page (you can still edit it). None shows the Main text. For a text that is only partly ready, use Insert > Coming soon in the Main text instead." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The main text of the page, between the line with a bubble and the footer. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The main text of the page, between the line with a bubble and the footer. Use Insert for Photo, Section break, Coming soon and Source." }
       - label: Sources and useful links
         name: references
         widget: list
