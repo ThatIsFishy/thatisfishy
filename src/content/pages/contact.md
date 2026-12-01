@@ -1,5 +1,6 @@
 ---
 title: Contact
+titlePosition: ''
 menu: footer
 position: 100
 footerPosition: 20
@@ -12,6 +13,7 @@ updated: ''
 cover: null
 notice: none
 comingSoonMessage: ''
+formNote: I only use your name and email to read and answer your message. You can read more in the [privacy notice](/privacy/).
 references: []
 useful_heading: ''
 ---
