@@ -34,6 +34,7 @@ const shared = {
   notice: z.preprocess(blank, z.enum(['none', 'coming', 'empty']).optional()),
   comingSoon: optionalBool,             // older switch, still understood
   comingSoonMessage: optionalText,      // the sentence on the notice card
+  titlePosition: z.preprocess(blank, z.enum(['left', 'center', 'right']).optional()),   // where the title sits (empty = the default)
 };
 
 // The colours a label can have. The colours themselves are defined in global.css.
@@ -52,6 +53,7 @@ const labelFields = {
   cover,                                // the heading photo
   notice: z.preprocess(blank, z.enum(['none', 'coming', 'empty']).optional()),
   comingSoonMessage: optionalText,      // the sentence on the notice card
+  titlePosition: z.preprocess(blank, z.enum(['left', 'center', 'right']).optional()),   // where the title sits (empty = the default)
 };
 const labels = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/content/labels' }),

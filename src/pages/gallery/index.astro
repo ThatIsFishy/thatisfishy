@@ -4,16 +4,17 @@ import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
 import GalleryTile from '../../components/GalleryTile.astro';
 import GalleryLightbox from '../../components/GalleryLightbox.astro';
-import { getGallery, getGalleryLabels, hasGalleryLabel, getPage, noticeOf, colorOf, coverOf } from '../../lib/content';
+import { getGallery, getGalleryLabels, hasGalleryLabel, getPage, noticeOf, colorOf, coverOf, headOf, isMainPage } from '../../lib/content';
 
 const items = await getGallery();
 const labels = await getGalleryLabels();
 const { data, Content, hasBody, body, headings } = await getPage('gallery');
 const notice = noticeOf(data);
+const H = headOf(data, isMainPage(data));
 ---
 <Base title={data.title} description={data.description ?? data.intro} image={coverOf(data)?.image}>
-  <h1>{data.title}</h1>
-  <EntryHead data={data} body={body} />
+  <h1 data-ph={H.ph} data-tpos={H.tpos}>{data.title}</h1>
+  <EntryHead ph={H.ph} data={data} body={body} />
   {items.length === 0 ? null : (
     <Fragment>
     {labels.length > 0 && (

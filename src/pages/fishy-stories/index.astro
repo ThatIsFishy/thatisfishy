@@ -7,7 +7,7 @@ import Base from '../../layouts/Base.astro';
 import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
 import PIECES from '../../data/nature-pieces.json';
-import { getPage, noticeOf, coverOf, hasTextNotice, plainText, fmtDate } from '../../lib/content';
+import { getPage, noticeOf, coverOf, hasTextNotice, plainText, fmtDate, headOf, isMainPage } from '../../lib/content';
 
 // Fishy Stories: the river. Every story is a card at a stop on a winding river, newest at the top.
 // Stops hold 1–4 stories ("random but fixed": filled from the oldest story upwards, so old stops never change).
@@ -42,6 +42,7 @@ const FIRST = 100000;   // the whole river is there from the start (photos load 
 const milestones = stories.filter((s) => s.m);
 const wipText = { wip: 'Readable, more coming…', empty: 'Nothing here yet…' } as Record<string, string>;
 const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
+const H = headOf(data, isMainPage(data));
 ---
 <Base hand title={data.title} description={data.description ?? data.intro} image={coverOf(data)?.image}>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -55,8 +56,8 @@ const wipLogo = (w: string) => (w === 'empty' ? '#nl-curtain' : '#nl-base');
     </defs>
   </svg>
   <div class="column wide jr-page diary" style="max-width:74rem">
-    <h1>{data.title}</h1>
-    <EntryHead data={data} body={body} />
+    <h1 data-ph={H.ph} data-tpos={H.tpos}>{data.title}</h1>
+    <EntryHead ph={H.ph} data={data} body={body} />
     {stories.length > 0 && (<Fragment>
 
     <div class="jr-bar" data-bar data-pagefind-ignore>

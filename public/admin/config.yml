@@ -22,6 +22,7 @@ collections:
     summary: "{{title}}"
     fields:
       - { label: Title, name: title, widget: string }
+      - { label: Title position, name: titlePosition, widget: select, required: false, options: [{ label: "Left", value: left }, { label: "Centre", value: center }, { label: "Right", value: right }], hint: "Where the title sits above the introduction. Empty: centre." }
       - { label: Short description (for search engines), name: description, widget: text, required: false, hint: "Optional. The grey text Google shows. If you leave it empty, the Introduction text is used." }
       - { label: Introduction text, name: intro, widget: markdown, required: false, buttons: [heading-two, heading-three, bold, italic, link, bulleted-list, numbered-list, quote], editor_components: [], hint: "Shown under the title (and on the cards). The line with a bubble comes right after it. You can use headings, bold, italic, links and lists." }
       - { label: Show the published date, name: showDate, widget: boolean, default: true, required: false, hint: "Switch on to show Published under the title." }
@@ -93,6 +94,7 @@ collections:
     summary: "{{date}} {{title}}"
     fields:
       - { label: Title, name: title, widget: string }
+      - { label: Title position, name: titlePosition, widget: select, required: false, options: [{ label: "Left", value: left }, { label: "Centre", value: center }, { label: "Right", value: right }], hint: "Where the title sits above the introduction. Empty: centre." }
       - { label: Short description (for search engines), name: description, widget: text, required: false, hint: "Optional. The grey text Google shows. If you leave it empty, the Introduction text is used." }
       - { label: Introduction text, name: intro, widget: markdown, required: false, buttons: [heading-two, heading-three, bold, italic, link, bulleted-list, numbered-list, quote], editor_components: [], hint: "Shown under the title (and on the cards). The line with a bubble comes right after it. You can use headings, bold, italic, links and lists." }
       - { label: Show the published date, name: showDate, widget: boolean, default: true, required: false, hint: "Switch on to show Published under the title." }
@@ -394,6 +396,7 @@ collections:
     summary: "{{title}}"
     fields:
       - { label: Title, name: title, widget: string, hint: "Also the name of the link in the header or footer." }
+      - { label: Title position, name: titlePosition, widget: select, required: false, options: [{ label: "Left", value: left }, { label: "Centre", value: center }, { label: "Right", value: right }], hint: "Where the title sits above the introduction. Empty: left on pages in the top menu (Home, Knowledge Center, Fishy Stories, Gallery, Shop Finder, About Fishy), centre on all other pages." }
       - { label: Where to show the link, name: menu, widget: select, default: none, options: [{ label: "Nowhere (only reachable by a link)", value: none }, { label: "Header menu", value: header }, { label: "Footer", value: footer }, { label: "Header and footer", value: both }], hint: "Choose Header and footer to show it in both: then fill in both position numbers. Home is always first in the header and ignores this." }
       - { label: Header position, name: position, widget: number, value_type: int, default: 100, hint: "Used when the link shows in the header. Lower numbers come first. Now: Knowledge Center 20, Fishy Stories 30, Gallery 40, Shop Finder 50, About 60. 100 puts it last." }
       - { label: Footer position, name: footerPosition, widget: number, value_type: int, default: 100, hint: "Used when the link shows in the footer. Lower numbers come first. Now: About 10, Contact 20, Rating System 30, Ground rules 40, Privacy 50. 100 puts it last." }

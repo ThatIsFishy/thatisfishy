@@ -723,3 +723,30 @@ a.card:has(.card-photo) { display: flex; flex-direction: column; }
   #search-results .s-photo { display: none; }
   #search-results .s-photo-in { display: block; }
 }
+
+/* ===== Page heading width (D9, 1 Dec): title, introduction, heading photo and the line with a bubble =====
+   Main pages (top menu) with a heading photo: the whole width of the page, like the home page.
+   Without a heading photo (main pages and all others): centred, a bit wider than the story text (about 85 letters a line).
+   Other pages, articles and stories WITH a heading photo: the story heading width (text on the left, photo on the right).
+   Only the heading changes; the Main text keeps its reading width. --vw is the screen width without the scrollbar (Base.astro). */
+:root {
+  --hw-text: min(52rem, calc(var(--vw, 100vw) - 2 * clamp(1rem, 3vw, 3rem)));
+  --hw-photo: min(60rem, calc(var(--vw, 100vw) - 2 * clamp(1rem, 3vw, 3rem)));
+  --hw-full: calc(min(var(--page-max), var(--vw, 100vw)) - 2.4rem);
+}
+:is(h1, .head, .brk1, .st-titlewrap)[data-ph] {
+  --hw: var(--hw-text);
+  box-sizing: border-box; width: var(--hw) !important; max-width: none !important;
+  margin-left: calc((100% - var(--hw)) / 2) !important; margin-right: calc((100% - var(--hw)) / 2) !important;
+}
+/* with a heading photo: the heading photo width (other pages) or the whole page (main pages) */
+:is(h1, .head, .brk1, .st-titlewrap)[data-ph="sub"]:is(.has-photo, :has(~ .head.has-photo), .head.has-photo + *) { --hw: var(--hw-photo); }
+:is(h1, .head, .brk1)[data-ph="main-photo"] { --hw: var(--hw-full); }
+.head[data-ph] .lead { max-width: none; }
+/* "← Back" above the title follows the heading */
+.column:has(> [data-ph]) > .back { box-sizing: border-box; width: var(--hw-text); max-width: none; margin-left: calc((100% - var(--hw-text)) / 2); margin-right: calc((100% - var(--hw-text)) / 2); }
+.column:has(> .head.has-photo[data-ph="sub"]) > .back { width: var(--hw-photo); margin-left: calc((100% - var(--hw-photo)) / 2); margin-right: calc((100% - var(--hw-photo)) / 2); }
+/* Title position (CMS "Title position"): left / centre / right */
+h1[data-tpos="left"] { text-align: left !important; }
+h1[data-tpos="center"] { text-align: center !important; }
+h1[data-tpos="right"] { text-align: right !important; }

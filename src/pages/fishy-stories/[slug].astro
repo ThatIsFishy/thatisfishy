@@ -8,7 +8,7 @@ import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
 import Related from '../../components/Related.astro';
 import StoryNav from '../../components/StoryNav.astro';
-import { noticeOf, coverOf, hasTextNotice } from '../../lib/content';
+import { noticeOf, coverOf, hasTextNotice, headOf } from '../../lib/content';
 
 export async function getStaticPaths() {
   const entries = await getCollection('journal');
@@ -27,16 +27,17 @@ export async function getStaticPaths() {
 }
 const { entry, entryNo, prev, next } = Astro.props;
 const { Content, headings } = await render(entry);
+const H = headOf(entry.data, false);
 ---
 <Base hand title={entry.data.title} description={entry.data.description ?? entry.data.intro} index kind="Story" image={coverOf(entry.data)?.image}
   status={noticeOf(entry.data) ? 'empty' : hasTextNotice(entry.body) ? 'wip' : undefined}>
   <div class="column diary">
     <p class="back" data-pagefind-ignore><a href="/fishy-stories/">← All Fishy Stories</a></p>
-    <div class="st-titlewrap">
+    <div class="st-titlewrap" data-ph={H.ph}>
       <p class="st-entry" data-pagefind-ignore>Entry {entryNo}</p>
-      <h1>{entry.data.title}</h1>
+      <h1 data-tpos={H.tpos}>{entry.data.title}</h1>
     </div>
-    <EntryHead data={entry.data} body={entry.body} showDateByDefault diary />
+    <EntryHead ph={H.ph} data={entry.data} body={entry.body} showDateByDefault diary />
     <MainText hasBody={Boolean(entry.body?.trim()) && !noticeOf(entry.data)} headings={headings} title={entry.data.title} signoff={entry.data.signoff ?? ''}><Content /></MainText>
     <StoryNav prev={prev} next={next} />
     {/* Always the last block of the page: new modules go above this line. */}

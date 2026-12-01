@@ -9,7 +9,7 @@ import Break3 from '../components/Break3.astro';
 import GalleryRow from '../components/GalleryRow.astro';
 import Notices from '../components/Notices.astro';
 import HeadPhoto from '../components/HeadPhoto.astro';
-import { getLabels, getPage, coverOf, introHtml } from '../lib/content';
+import { getLabels, getPage, coverOf, introHtml, headOf } from '../lib/content';
 import { TAGLINE } from '../consts';
 
 type Dated = { data: { date: Date } };
@@ -20,10 +20,11 @@ const stories = (await getCollection('journal')).sort(newest).slice(0, 8);
 const { data } = await getPage('home');
 const intro = await introHtml(data.intro);
 const cover = coverOf(data);
+const H = headOf(data, true);
 ---
 <Base description={data.description ?? data.intro ?? TAGLINE} image={cover?.image}>
   <div class="band">
-    <h1>{data.title}</h1>
+    <h1 data-tpos={H.tpos}>{data.title}</h1>
     <div class:list={['head', { 'has-photo': cover }]}>
       <div class="head-text">
         {intro && <div class="lead" set:html={intro} />}

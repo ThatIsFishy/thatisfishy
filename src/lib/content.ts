@@ -112,6 +112,16 @@ export function coverOf(data: any): Cover | undefined {
   if (!c?.image) return undefined;
   return { ...c, alt: c.alt || data.title || data.name || '' };
 }
+// Page heading (title, introduction, photo, line with a bubble): how wide it is and where the title sits.
+//   main pages (in the top menu): 'main-photo' = the whole screen; 'main' (no photo) = centred, story-heading width
+//   all other pages, articles and stories: 'sub' = story-heading width
+// Title position (CMS "Title position"): left / center / right; default left on main pages, center elsewhere.
+export function headOf(data: any, main: boolean) {
+  const ph = main ? (coverOf(data) ? 'main-photo' : 'main') : 'sub';
+  const tpos = ['left', 'center', 'right'].includes(data?.titlePosition) ? data.titlePosition : main ? 'left' : 'center';
+  return { ph, tpos } as const;
+}
+export const isMainPage = (data: any) => data?.menu === 'header' || data?.menu === 'both';
 // The photo's own main text, turned into HTML (same rules as the Main text).
 let md: Awaited<ReturnType<typeof createMarkdownProcessor>> | undefined;
 export async function coverBodyHtml(cover?: Cover): Promise<string> {
