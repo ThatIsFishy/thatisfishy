@@ -3,12 +3,15 @@ title: Contact
 menu: footer
 position: 100
 footerPosition: 20
-description: Send me an idea, a question or a correction.
-intro: Got an idea, a question, or a correction? Write to me here. I read every message.
+description: Is it an idea, a comment, a correction, or do you simply want to say something? Do not hesitate to share your thoughts with me.
+intro: Is it an idea, a comment, a correction, or do you simply want to say something? Do not hesitate to share your thoughts with me. If you would like an answer, leave your email address and I will reply as soon as I finish the water change.
 showDate: false
 date: 2026-11-23
 showUpdated: false
 updated: ''
+cover: null
 notice: none
 comingSoonMessage: ''
+references: []
+useful_heading: ''
 ---
