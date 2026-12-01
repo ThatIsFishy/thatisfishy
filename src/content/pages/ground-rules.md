@@ -4,8 +4,8 @@ menu: footer
 position: 100
 footerPosition: 40
 description: ''
-intro: How I write, what I disclose, and how I use AI on this site.
-showDate: false
+intro: 'On this page you can find all the essential ground rules: transparency, AI usage, and the fish health, medicines and fertilisers disclaimer, which show how this site works. Most importantly, this page shows you how I work, write and think. I tried to cover everything, but this page may not be complete. If something is missing or not clear, [write to me](/contact/).'
+showDate: true
 date: 2026-12-01
 showUpdated: false
 updated: ''
