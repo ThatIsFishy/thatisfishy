@@ -3,7 +3,7 @@ title: Welcome to That Is Fishy!
 menu: none
 position: 10
 footerPosition: 100
-description: Here you will find articles and stories based on real experiments from my own aquarium life, from one beginner to another.
+description: I am Adam, and I started this hobby at the beginning of 2026. Here you will find articles and stories based on real experiments from my own aquarium life.
 intro: |-
   I am Adam, and I started this hobby at the beginning of 2026. I am not an expert, but I am always willing to experiment, learn and explore. Here you will find articles and stories based on real experiments from my own aquarium life, from one beginner to another.
 
