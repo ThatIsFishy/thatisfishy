@@ -3,7 +3,7 @@ title: Shop Finder
 menu: header
 position: 50
 footerPosition: 100
-description: ''
+description: Here you can find aquarium shops that I picked myself. Every shop that I have visited is rated with my rating system, with a short note.
 intro: |-
   Here you can find aquarium shops that I picked myself. Every shop that I have visited is rated with my [rating system](/rating-system/), with a short note based on my own experience there. I visit a shop as a normal customer, and a rating shows my experience on that day. If I visit again and something has changed, I update the rating. If a shop has no rating, I have not visited it yet, and this is clearly labelled.
 
