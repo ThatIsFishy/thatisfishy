@@ -3,7 +3,7 @@ title: Rating System
 menu: footer
 position: 100
 footerPosition: 30
-description: ''
+description: The heart of the Shop Finder is the rating system. I am trying to make a subjective impression as objective as possible.
 intro: |-
   The heart of the [Shop Finder](/shop-finder/) is the rating system. On this page you can read about the whole method and how I evaluate each shop. I am trying to make a subjective impression as objective as possible. I use this method for every shop that I have visited, without exception, so you can be sure that every shop is evaluated from the same reference point. Of course, it is impossible to visit every shop, but I try my best. I visit a shop as a normal customer, and a rating shows my experience on that day. If I visit again and something has changed, I update the rating.
 
