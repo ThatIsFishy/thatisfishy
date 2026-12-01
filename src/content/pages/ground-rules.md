@@ -53,7 +53,7 @@ The Knowledge Center is a bit different from the stories. Here you can find deep
 
 #### 1.2.3. Article ideas and writing
 
-Based on the reasons mentioned above, you might have gathered that since I am writing mostly about my knowledge and journeys, in most cases I collect my own ideas. I never ask AI to give me ideas, advice or experience. On the other hand, I keep the option open that if I find something interesting on the internet that is true for me, I write about it. This raises another rule: in the stories I write about my own journeys, while in the articles I write down my own knowledge, and the core idea is translated to my situation. Besides my own ideas and the topics I find, the third source for articles can be your input. AtContactyou can write me ideas (and other types of comments, which will be discussed in section 1.4), and if and only if I have enough knowledge, experience and trustworthy sources, I am going to write a story or an article about it. If an idea came from you, this will be marked (not by name), with a small note that the idea originated from the community.
+Based on the reasons mentioned above, you might have gathered that since I am writing mostly about my knowledge and journeys, in most cases I collect my own ideas. I never ask AI to give me ideas, advice or experience. On the other hand, I keep the option open that if I find something interesting on the internet that is true for me, I write about it. This raises another rule: in the stories I write about my own journeys, while in the articles I write down my own knowledge, and the core idea is translated to my situation. Besides my own ideas and the topics I find, the third source for articles can be your input. At [Contact](/contact/) you can write me ideas (and other types of comments, which will be discussed in section 1.4), and if and only if I have enough knowledge, experience and trustworthy sources, I am going to write a story or an article about it. If an idea came from you, this will be marked (not by name), with a small note that the idea originated from the community.
 
 I write my own articles, and I never ask AI to sketch them or to write them fully based on my notes or on sources I give it. I always write every text on these pages myself, until I reach what I think is the final version. I use AI only after this stage. I explain the AI usage in section 2 (AI usage).
 
@@ -77,7 +77,7 @@ In some cases I need to update a post, a page or the whole site. This will alway
 
 You can send me a comment, a correction, an idea or anything on another topic at any time. I am always reading them. If you share your email address with me (it is not mandatory, only optional) and the situation asks for it, I am going to respond.
 
-I can use any idea, correction and comment to correct my post, improve the site, or write an article about it. I am not going to share your email address or name in any way (more info on theprivacy page), but I will indicate that it originated from a comment.
+I can use any idea, correction and comment to correct my post, improve the site, or write an article about it. I am not going to share your email address or name in any way (more info on the [privacy page](/privacy/)), but I will indicate that it originated from a comment.
 
 ### 1.5. My English
 
