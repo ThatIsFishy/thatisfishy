@@ -19,7 +19,8 @@
     pattern: /\{\{ref:([^}]*)\}\}/,
     fromInline: function (m) { return { key: (m[1] || '').trim() }; },
     toInline: function (o) { return '{{ref:' + String((o && o.key) || '').replace(/[{}\n]/g, ' ').trim() + '}}'; },
-    toPreview: function (o) { return '<sup style="color:#0b6fa4;font-weight:700">[' + String((o && o.key) || '?').replace(/</g, '&lt;') + ']</sup>'; },
+    // Wrapped in <fishy> so pasted superscripts (e.g. footnote numbers) never turn into a source (see notice-component.js)
+    toPreview: function (o) { return '<fishy><sup style="color:#0b6fa4;font-weight:700">[' + String((o && o.key) || '?').replace(/</g, '&lt;') + ']</sup></fishy>'; },
     onInsert: function () { return ask(''); },
     onEdit: function (e) { return ask(e && e.data ? e.data.key : ''); },
   });

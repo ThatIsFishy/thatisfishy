@@ -18,6 +18,7 @@
     pattern: /^\{\{break:(three|line)\}\}$/,
     fromBlock: function (m) { return { style: m[1] }; },
     toBlock: function (o) { return '{{break:' + (o.style === 'line' ? 'line' : 'three') + '}}'; },
-    toPreview: function (o) { return o.style === 'line' ? '<hr>' : '<p style="text-align:center">○ ○ ○</p>'; },
+    // Wrapped in <fishy> so pasted paragraphs or lines never turn into a section break (see notice-component.js)
+    toPreview: function (o) { return '<fishy style="display:block;text-align:center">' + (o.style === 'line' ? '<hr>' : '○ ○ ○') + '</fishy>'; },
   });
 })();

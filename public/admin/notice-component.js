@@ -11,7 +11,9 @@
       pattern: new RegExp('^\\{\\{notice:' + kind + '(?:\\|([^}]*))?\\}\\}$'),
       fromBlock: function (m) { return { message: (m[1] || '').trim() }; },
       toBlock: function (o) { return '{{notice:' + kind + (o.message ? '|' + o.message.replace(/[}\n]/g, ' ') : '') + '}}'; },
-      toPreview: function (o) { return '<p style="text-align:center"><b>' + label + '</b><br>' + (o.message || '') + '</p>'; },
+      // The preview is wrapped in <fishy>: the CMS turns PASTED elements of the preview's first tag into this
+      // component, so a <p> here made every pasted paragraph a "Coming soon" box. <fishy> never appears in pasted text.
+      toPreview: function (o) { return '<fishy style="display:block;text-align:center"><b>' + label + '</b><br>' + (o.message || '') + '</fishy>'; },
     });
   }
   make('notice-coming', 'Coming soon', 'coming');

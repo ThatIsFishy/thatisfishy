@@ -63,7 +63,8 @@
     toPreview: function (o) {
       var c = COLOURS[o.colour] || COLOURS.yellow;
       var w = o.pos && o.pos !== 'full' ? 'width:50%;' + (o.pos === 'right' ? 'margin-left:auto;' : o.pos === 'middle' ? 'margin:0 auto;' : '') : '';
-      return '<div style="' + w + 'border-left:4px solid ' + c + ';background:' + c + '22;padding:.5rem 1rem;color:#0b2a4a;text-align:' + (o.align || 'justify') + '">' + String(o.text || '').replace(/</g, '&lt;') + '</div>';
+      // Wrapped in <fishy> so pasted <div> blocks never turn into a side note (see notice-component.js)
+      return '<fishy style="display:block"><div style="' + w + 'border-left:4px solid ' + c + ';background:' + c + '22;padding:.5rem 1rem;color:#0b2a4a;text-align:' + (o.align || 'justify') + '">' + String(o.text || '').replace(/</g, '&lt;') + '</div></fishy>';
     },
   });
 })();

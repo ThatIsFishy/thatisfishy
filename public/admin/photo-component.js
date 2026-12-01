@@ -76,8 +76,9 @@
     toPreview: function (o) {
       var w = { small: '40%', medium: '60%', large: '80%', full: '100%' }[o.size] || '100%';
       var m = o.pos === 'left' ? '0 auto 0 0' : o.pos === 'right' ? '0 0 0 auto' : '0 auto';
-      return '<figure style="width:' + w + ';margin:' + m + '"><img src="' + (o.image || '') + '" alt="" style="max-width:100%">' +
-        (o.alt ? '<figcaption>' + String(o.alt).replace(/</g, '&lt;') + '</figcaption>' : '') + '</figure>';
+      // Wrapped in <fishy> so pasted figures never turn into an empty photo (see notice-component.js)
+      return '<fishy style="display:block"><figure style="width:' + w + ';margin:' + m + '"><img src="' + (o.image || '') + '" alt="" style="max-width:100%">' +
+        (o.alt ? '<figcaption>' + String(o.alt).replace(/</g, '&lt;') + '</figcaption>' : '') + '</figure></fishy>';
     },
   });
 })();
