@@ -1,5 +1,5 @@
 ---
-title: Welcome on That Is Fishy!
+title: Welcome to That Is Fishy!
 menu: none
 position: 10
 footerPosition: 100
