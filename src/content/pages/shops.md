@@ -3,7 +3,7 @@ title: Shop Finder
 menu: header
 position: 50
 footerPosition: 100
-description: A hand-picked list of local aquarium shops. This site does not sell anything.
+description: ''
 intro: |-
   Here you can find aquarium shops that I picked myself. Every shop is rated with my [rating system](/rating-system/), with a short note based on my own experience there. If a shop has no rating, I have not visited it yet, and this is clearly labelled.
 
