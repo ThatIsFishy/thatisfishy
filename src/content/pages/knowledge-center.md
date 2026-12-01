@@ -9,8 +9,8 @@ intro: |-
 
   If you have a suggestion for a topic, or you found a fishy mistake, [let me know](/contact/). I will start exploring that topic, or correct the mistake, based on my best knowledge and sources.
 showDate: true
-date: 2026-11-23
-showUpdated: true
+date: 2026-12-01
+showUpdated: false
 updated: 2026-11-23
 cover: null
 notice: none
