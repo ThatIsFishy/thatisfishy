@@ -1,5 +1,5 @@
 ---
-title: Ground rules, Transparency and AI usage
+title: How I work
 menu: footer
 position: 100
 footerPosition: 40
