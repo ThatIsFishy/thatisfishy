@@ -16,7 +16,7 @@ showUpdated: false
 updated: ''
 cover: null
 notice: empty
-comingSoonMessage: The method is still being finished. I will share it here as soon as the Shop Finder goes live.
+comingSoonMessage: The method is still being developed. I will share it here as soon as the Shop Finder goes live.
 references: []
 useful_heading: ''
 ---
