@@ -108,6 +108,7 @@ const pages = defineCollection({
     position: z.preprocess(blank, z.coerce.number().default(100)),
     footerPosition: z.preprocess(blank, z.coerce.number().default(100)),
     date: optionalDate,
+    formNote: optionalText,               // Contact page: the note under the form
     ...shared,
   }),
 });

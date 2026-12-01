@@ -2,11 +2,13 @@
 import Base from '../../layouts/Base.astro';
 import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
-import { getPage, noticeOf, coverOf, headOf, isMainPage } from '../../lib/content';
+import { getPage, noticeOf, coverOf, headOf, isMainPage, introHtml } from '../../lib/content';
 
 const { data, Content, hasBody, body, headings } = await getPage('contact');
 const notice = noticeOf(data);
 const H = headOf(data, isMainPage(data));
+// The note under the form (CMS: Contact page > "Note under the form"); empty = the standard sentence
+const formNote = (await introHtml(data.formNote)) || '<p>I use your name and email only to read and answer your message. You can read more in the <a href="/privacy/">privacy notice</a>.</p>';
 ---
 <Base title={data.title} description={data.description ?? data.intro} image={coverOf(data)?.image}>
   <div class="column">
@@ -35,7 +37,7 @@ const H = headOf(data, isMainPage(data));
     <label for="c-message">Your message</label>
     <textarea id="c-message" name="message" rows="8" required></textarea>
 
-    <p class="note">I use your name and email only to read and answer your message. You can read more in the <a href="/privacy/">privacy notice</a>.</p>
+    <div class="note form-note" set:html={formNote} />
     <button class="btn" type="submit">Send message</button>
   </form>
   </div>

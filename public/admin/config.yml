@@ -429,6 +429,7 @@ collections:
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble and hides the Main text on the page (you can still edit it). None shows the Main text. For a text that is only partly ready, use Insert > Coming soon in the Main text instead." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
       - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The main text of the page, between the line with a bubble and the footer. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: "Note under the form (Contact page only)", name: formNote, widget: markdown, required: false, buttons: [bold, italic, link], editor_components: [], hint: "Only used on the Contact page: the note with the yellow line under the form, above the Send button. Empty: the standard sentence about name, email and the privacy notice." }
       - label: Sources and useful links
         name: references
         widget: list

@@ -750,3 +750,8 @@ a.card:has(.card-photo) { display: flex; flex-direction: column; }
 h1[data-tpos="left"] { text-align: left !important; }
 h1[data-tpos="center"] { text-align: center !important; }
 h1[data-tpos="right"] { text-align: right !important; }
+
+/* Contact page: the note under the form looks like a yellow side note (soft background, yellow line on the left) */
+.form-note { --lc: var(--sand); border-left: 4px solid var(--lc); background: color-mix(in srgb, var(--lc) 14%, var(--bg)); border-radius: 0 8px 8px 0; padding: .7rem 1rem; color: var(--ink); }
+.form-note p { margin: 0; color: inherit; }
+.form-note p + p { margin-top: .5rem; }
