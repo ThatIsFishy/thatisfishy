@@ -3,7 +3,7 @@ title: Knowledge Center
 menu: header
 position: 20
 footerPosition: 100
-description: ''
+description: This is where I share what I have learnt. Articles based on my experience, knowledge, tested sources, books and scientific papers.
 intro: |-
   This is where I share what I have learnt, so you can learn something new too. These articles are based on my experience, knowledge, tested sources, books and scientific papers. When a topic is too big for one article, I add extra sources, so you can explore it as deeply as you want. You can find all sources at the end of each article.
 
