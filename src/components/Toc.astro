@@ -3,6 +3,8 @@
 // Only when the Main text has 3 or more headings. Always closed when the page opens.
 // While the Main text is read it sticks under the top menu as a thin bar and shows the page title.
 // Open: click the bar. Close: click the bar again, click a heading (it scrolls there), click outside, or Esc.
+// In the list, the heading of the part being read is marked (a line on the left + bold; blue, gold on Fishy Stories).
+// The closed bar does not change.
 interface Props { headings?: { depth: number; slug: string; text: string }[]; title?: string; }
 const { headings = [], title = '' } = Astro.props;
 const items = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
@@ -52,6 +54,8 @@ const items = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
   .toc-item.toc-h3 a { padding-left: 2rem; }   /* H3: same size, one step in */
   .toc-item.toc-h4 a { padding-left: 3.4rem; }   /* H4: same size, two steps in */
   .toc-item a:hover, .toc-item a:focus-visible { background: color-mix(in srgb, var(--water) 12%, var(--surface)); }
+  /* The part being read (closest heading above the reading line): --water is blue, gold on Fishy Stories pages */
+  .toc-item a[aria-current] { box-shadow: inset 3px 0 var(--water); border-radius: 0 7px 7px 0; font-weight: 600; }
   /* A heading reached from the list is not hidden under the menu and the bar. */
   .main-text .prose :is(h2, h3, h4) { scroll-margin-top: calc(var(--top-h, 4rem) + 4rem); }
 </style>
@@ -75,7 +79,7 @@ const items = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
       bar.setAttribute('aria-expanded', String(open));
       arrow.textContent = open ? '▴' : '▾';
     }
-    bar.addEventListener('click', () => setOpen(list.hidden));
+    bar.addEventListener('click', () => { setOpen(list.hidden); if (!list.hidden) reveal(); });
     list.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a')) setOpen(false); });
     document.addEventListener('click', (e) => { if (!toc.contains(e.target as Node)) setOpen(false); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !list.hidden) { setOpen(false); bar.focus(); } });
@@ -91,5 +95,30 @@ const items = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', onScroll);
     onScroll();
+
+    // Mark the heading of the part being read: the last heading above the reading line (just under the bar),
+    // or the first heading before any is reached. It switches instantly, no animation.
+    const links = [...list.querySelectorAll<HTMLAnchorElement>('a')];
+    const heads = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+    let current = -1, queued = false;
+    function mark() {
+      queued = false;
+      const line = (topBar?.offsetHeight ?? 64) + bar.offsetHeight + 24;
+      let i = 0;
+      heads.forEach((h, n) => { if (h && h.getBoundingClientRect().top <= line) i = n; });
+      if (i === current) return;
+      if (current >= 0) links[current].removeAttribute('aria-current');
+      links[i].setAttribute('aria-current', 'location');
+      current = i;
+    }
+    // When the list opens, it shows the marked heading (the list scrolls, the page does not)
+    function reveal() {
+      const a = links[current];
+      if (a) list.scrollTop = Math.max(0, a.offsetTop - list.clientHeight / 2 + a.offsetHeight / 2);
+    }
+    const later = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+    addEventListener('scroll', later, { passive: true });
+    addEventListener('resize', later);
+    mark();
   });
 </script>
