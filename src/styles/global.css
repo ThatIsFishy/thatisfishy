@@ -568,6 +568,10 @@ footer.site .brk1 { margin: 0 0 1.5rem; }
 
 /* "Read my Fishy Stories" and other outline buttons: a solid surface, so they stand out on the intro band */
 .btn.alt { background: var(--surface); border-color: color-mix(in srgb, var(--water) 40%, var(--bg)); }
+/* Light mode: a darker lip under the white button, so it stands out on the light blue band (dark mode below has its own) */
+.btn.alt { --be: color-mix(in srgb, var(--water) 45%, var(--bg)); box-shadow: 0 4px 0 var(--be); }
+.btn.alt:hover { box-shadow: 0 7px 0 var(--be); }
+.btn.alt:active { box-shadow: 0 1px 0 var(--be); }
 
 /* Dark mode: the outline button's fill and bottom edge were too close to the band colour, so lift both */
 :root[data-theme="dark"] .btn.alt { --bf: color-mix(in srgb, var(--water) 22%, var(--surface)); --be: color-mix(in srgb, var(--water) 45%, var(--bg)); background: var(--bf); border-color: color-mix(in srgb, var(--water) 65%, var(--bg)); box-shadow: 0 4px 0 var(--be); }
