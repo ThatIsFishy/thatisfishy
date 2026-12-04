@@ -1,4 +1,5 @@
 ---
+import WideBand from '../../components/WideBand.astro';
 import Base from '../../layouts/Base.astro';
 import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
@@ -13,6 +14,7 @@ const notice = noticeOf(data);
 const H = headOf(data, isMainPage(data));
 ---
 <Base title={data.title} description={data.description ?? data.intro} image={coverOf(data)?.image}>
+  <WideBand data={data} />
   <h1 data-ph={H.ph} data-tpos={H.tpos}>{data.title}</h1>
   <EntryHead ph={H.ph} data={data} body={body} />
   {items.length === 0 ? null : (
@@ -26,7 +28,7 @@ const H = headOf(data, isMainPage(data));
         })}
       </div>
     )}
-    <div class="tiles" id="gallery">
+    <div class="tiles mosaic" id="gallery">
       {items.map((entry) => <GalleryTile entry={entry} />)}
     </div>
 

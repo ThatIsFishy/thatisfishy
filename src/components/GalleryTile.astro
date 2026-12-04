@@ -1,7 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content';
 import SourceBadge from './SourceBadge.astro';
-import { getGalleryLabels, galleryLabelsOf, colorOf } from '../lib/content';
+import { getGalleryLabels, galleryLabelsOf, colorOf, tileOf, focusPos } from '../lib/content';
 
 // One photo tile. It is a normal link to the entry page,
 // and on the Gallery page a script turns the click into "open the big photo".
@@ -10,9 +10,10 @@ const { entry, home = false } = Astro.props;
 const cover = entry.data.photos[0];
 const count = entry.data.photos.length;
 const own = galleryLabelsOf(entry, await getGalleryLabels());
+const size = tileOf(entry);   // only used by the Gallery page mosaic (#gallery.mosaic)
 ---
-<a class="tile" href={home ? `/gallery/#${entry.id}` : `/gallery/${entry.id}/`} data-slug={entry.id} data-src={cover.source} data-labels={entry.data.labels.join('|')}>
-  <img src={cover.image} alt={cover.alt} loading="lazy" decoding="async" />
+<a class="tile" href={home ? `/gallery/#${entry.id}` : `/gallery/${entry.id}/`} data-slug={entry.id} data-src={cover.source} data-labels={entry.data.labels.join('|')} data-size={size}>
+  <img src={cover.image} alt={cover.alt} loading="lazy" decoding="async" style={`object-position:${focusPos(entry.data.focus)}`} />
   <SourceBadge source={cover.source} />
   {count > 1 && <span class="count" aria-label={`${count} photos`}>{count} photos</span>}
   <span class="cap">

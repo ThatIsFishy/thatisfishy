@@ -1,6 +1,6 @@
 ---
 import SourceBadge from './SourceBadge.astro';
-import { coverBodyHtml, type Cover } from '../lib/content';
+import { coverBodyHtml, focusPos, type Cover } from '../lib/content';
 
 // The heading photo on the right of the heading, and its big view (opens on a click).
 // The big view has the same look as the Gallery one: the photo on the left, a text box on the right with
@@ -26,7 +26,7 @@ const isLink = cover.credit && /^https?:\/\//i.test(cover.credit);
 ---
 <div class="head-photo">
   <button class="hp-btn" type="button" data-src={cover.source} aria-haspopup="dialog" aria-label={`Show the photo bigger: ${cover.alt}`} data-hp-open>
-    <img src={cover.image} alt={cover.alt} decoding="async" />
+    <img src={cover.image} alt={cover.alt} decoding="async" style={`object-position:${focusPos(cover.focus)}`} />
     <SourceBadge source={cover.source} />
     {diary && (
       <span class="hand-cap">{cover.credit && <span class="hand-credit" data-pagefind-ignore>Credit: {cover.credit}</span>}</span>
@@ -63,7 +63,9 @@ const isLink = cover.credit && /^https?:\/\//i.test(cover.credit);
 
 <script>
   const lb = document.querySelector<HTMLElement>('[data-hp]');
-  const openBtn = document.querySelector<HTMLElement>('[data-hp-open]');
+  // The photo next to the text, and (wide photos) the band above the title: both open the big view
+  const openBtns = [...document.querySelectorAll<HTMLElement>('[data-hp-open]')];
+  let openBtn = openBtns[0];
   if (lb && openBtn) {
     // Move the big view to the end of the page: a coloured band (home page) would otherwise cut it off.
     document.body.appendChild(lb);
@@ -81,7 +83,8 @@ const isLink = cover.credit && /^https?:\/\//i.test(cover.credit);
     img.addEventListener('load', size);
     addEventListener('resize', size);
 
-    function open() {
+    function open(this: HTMLElement) {
+      if (this instanceof HTMLElement) openBtn = this;
       lb!.hidden = false;
       img.loading = 'eager';
       size();
@@ -93,7 +96,7 @@ const isLink = cover.credit && /^https?:\/\//i.test(cover.credit);
       document.documentElement.classList.remove('lb-open');
       openBtn!.focus();
     }
-    openBtn.addEventListener('click', open);
+    openBtns.forEach((b) => b.addEventListener('click', open));
     closeBtn.addEventListener('click', close);
     lb.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (t === lb || t.classList.contains('lb-inner')) close(); });
     document.addEventListener('keydown', (e) => {

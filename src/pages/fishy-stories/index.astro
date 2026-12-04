@@ -1,4 +1,5 @@
 ---
+import WideBand from '../../components/WideBand.astro';
 import { getCollection } from 'astro:content';
 import '@fontsource/caveat/600.css';
 import '@fontsource/caveat/700.css';
@@ -56,6 +57,7 @@ const H = headOf(data, isMainPage(data));
     </defs>
   </svg>
   <div class="column wide jr-page diary" style="max-width:74rem">
+    <WideBand data={data} />
     <h1 data-ph={H.ph} data-tpos={H.tpos}>{data.title}</h1>
     <EntryHead ph={H.ph} data={data} body={body} />
     {stories.length > 0 && (<Fragment>

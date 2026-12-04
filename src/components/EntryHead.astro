@@ -1,5 +1,5 @@
 ---
-import { fmtDate, colorOf, noticeOf, coverOf, hasTextNotice, introHtml, type Label, type GalleryLabel } from '../lib/content';
+import { fmtDate, colorOf, noticeOf, coverOf, hasTextNotice, introHtml, type Label, type GalleryLabel, isWide } from '../lib/content';
 import HeadPhoto from './HeadPhoto.astro';
 import Break1 from './Break1.astro';
 import ComingSoon from './ComingSoon.astro';
@@ -25,6 +25,7 @@ const intro = await introHtml(data.intro);
 const published = (data.showDate ?? showDateByDefault) && data.date ? fmtDate(data.date) : '';
 const updated = (data.showUpdated ?? true) && data.updated ? fmtDate(data.updated) : '';
 const cover = coverOf(data);
+const wide = isWide(data);   // the photo is shown as a band above the title (computers); here only for phones
 // Only when the page itself is not a notice: then the Main text is shown and a card inside it means "partly ready".
 const inProgress = !notice && hasTextNotice(body);
 const dateLine = [published && `Published ${published}`, updated && `Updated ${updated}`].filter(Boolean).join(' · ');
@@ -32,7 +33,7 @@ const dateLine = [published && `Published ${published}`, updated && `Updated ${u
 const long = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const handDates = diary ? { published: published ? long(data.date) : '', updated: updated ? long(data.updated) : '' } : undefined;
 ---
-<div class:list={['head', { 'has-photo': cover }]} data-ph={ph}>
+<div class:list={['head', { 'has-photo': cover && !wide, 'photo-wide': cover && wide }]} data-ph={ph}>
   <div class="head-text">
     {intro && <div class="lead" set:html={intro} />}
     {handDates && (handDates.published || handDates.updated) && (

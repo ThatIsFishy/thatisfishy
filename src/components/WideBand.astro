@@ -1,0 +1,22 @@
+---
+import SourceBadge from './SourceBadge.astro';
+import { coverOf, isWide, focusPos } from '../lib/content';
+
+// D2: the heading photo "Wide across the screen": a band over the whole screen width, above the title,
+// cropped to the chosen height (Low / Medium / High) around the chosen crop focus (3 × 3 grid).
+// Computers only: on phones the page shows the photo like any heading photo (EntryHead, under the introduction).
+// A click opens the same big view as the heading photo (HeadPhoto.astro).
+interface Props { data: any }
+const { data } = Astro.props;
+const cover = isWide(data) ? coverOf(data) : undefined;
+const isLink = cover?.credit && /^https?:\/\//i.test(cover.credit);
+---
+{cover && (
+  <div class="wideband" data-h={cover.height ?? 'medium'}>
+    <button class="wb-btn" type="button" data-src={cover.source} aria-haspopup="dialog" aria-label={`Show the photo bigger: ${cover.alt}`} data-hp-open>
+      <img src={cover.image} alt={cover.alt} decoding="async" fetchpriority="high" style={`object-position:${focusPos(cover.focus)}`} />
+      <SourceBadge source={cover.source} />
+    </button>
+    {cover.credit && <p class="hp-credit wb-credit" data-pagefind-ignore>Credit: {isLink ? <a href={cover.credit} rel="noopener">{cover.credit}</a> : cover.credit}</p>}
+  </div>
+)}

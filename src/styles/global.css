@@ -755,3 +755,31 @@ h1[data-tpos="right"] { text-align: right !important; }
 .form-note { --lc: var(--sand); border-left: 4px solid var(--lc); background: color-mix(in srgb, var(--lc) 14%, var(--bg)); border-radius: 0 8px 8px 0; padding: .7rem 1rem; color: var(--ink); }
 .form-note p { margin: 0; color: inherit; }
 .form-note p + p { margin-top: .5rem; }
+
+/* ===== D2 (4 Dec): the heading photo "Wide across the screen" =====
+   Computers: a band over the whole screen width above the title, cropped to Low / Medium / High around the crop focus.
+   Phones: no band; the photo shows like any heading photo, under the introduction (.head.photo-wide). */
+.wideband { position: relative; width: var(--vw, 100vw); margin: 0 0 1.4rem calc(50% - var(--vw, 100vw) / 2); }
+.wb-btn { position: relative; display: block; width: 100%; height: clamp(14rem, 38vh, 26rem); padding: 0; border: 0; border-bottom: 4px solid var(--line); background: var(--surface); cursor: zoom-in; overflow: hidden; }
+.wideband[data-h="low"] .wb-btn { height: clamp(11rem, 26vh, 18rem); }
+.wideband[data-h="high"] .wb-btn { height: clamp(18rem, 54vh, 38rem); }
+.wb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wb-btn[data-src="own"] { border-bottom-color: var(--src-own); }
+.wb-btn[data-src="ai"] { border-bottom-color: var(--src-ai); }
+.wb-btn[data-src="external"] { border-bottom-color: var(--src-external); }
+.wb-btn .src { top: .8rem; left: max(1rem, calc((100% - var(--page-max)) / 2 + 1.2rem)); }
+.wb-credit { width: min(var(--page-max), 100%); margin: .4rem auto 0; padding: 0 1.2rem; box-sizing: border-box; text-align: right; }
+.head.photo-wide .head-photo { display: none; }
+@media (max-width: 44rem) {
+  .wideband { display: none; }
+  .head.photo-wide { display: grid; grid-template-columns: 1fr; gap: .4rem; }
+  .head.photo-wide .head-photo { display: block; max-width: none; justify-self: stretch; }
+}
+
+/* ===== D2: the Gallery page as a mosaic: tiles of different sizes, "random but fixed" (src/lib/content.ts tileOf) ===== */
+.tiles.mosaic { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); grid-auto-rows: 10rem; grid-auto-flow: dense; }
+.tiles.mosaic .tile { aspect-ratio: auto; height: 100%; }
+.tiles.mosaic .tile[data-size="wide"] { grid-column: span 2; }
+.tiles.mosaic .tile[data-size="tall"] { grid-row: span 2; }
+.tiles.mosaic .tile[data-size="big"] { grid-column: span 2; grid-row: span 2; }
+@media (max-width: 40rem) { .tiles.mosaic { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 8rem; } }

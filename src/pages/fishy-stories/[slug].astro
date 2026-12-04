@@ -1,4 +1,5 @@
 ---
+import WideBand from '../../components/WideBand.astro';
 import { getCollection, render } from 'astro:content';
 import '@fontsource/caveat/600.css';
 import '@fontsource/caveat/700.css';
@@ -33,6 +34,7 @@ const H = headOf(entry.data, false);
   status={noticeOf(entry.data) ? 'empty' : hasTextNotice(entry.body) ? 'wip' : undefined}>
   <div class="column diary">
     <p class="back" data-pagefind-ignore><a href="/fishy-stories/">← All Fishy Stories</a></p>
+    <WideBand data={entry.data} />
     <div class="st-titlewrap" data-ph={H.ph}>
       <p class="st-entry" data-pagefind-ignore>Entry {entryNo}</p>
       <h1 data-tpos={H.tpos}>{entry.data.title}</h1>

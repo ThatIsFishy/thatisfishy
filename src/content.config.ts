@@ -10,6 +10,8 @@ const blank = (v: unknown) => (v === null || v === '' ? undefined : v);
 const optionalDate = z.preprocess(blank, z.coerce.date().optional());
 const optionalText = z.preprocess(blank, z.string().optional());
 const optionalBool = z.preprocess(blank, z.boolean().optional());
+// Crop focus (3 × 3 grid): which part of a cropped photo stays visible
+const FOCUS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'] as const;
 // The heading photo: one photo on the right of the heading (and at the bottom of the cards).
 // Every part is optional; without a photo nothing shows. The intro and main text are the photo's own,
 // shown in the big photo view when someone clicks it.
@@ -20,6 +22,10 @@ const cover = z.preprocess(blank, z.object({
   credit: optionalText,
   intro: optionalText,
   body: optionalText,
+  // D2: "Wide across the screen" = a band above the title on computers (phones: as a normal heading photo)
+  layout: z.preprocess(blank, z.enum(['side', 'wide']).optional()),
+  height: z.preprocess(blank, z.enum(['low', 'medium', 'high']).optional()),
+  focus: z.preprocess(blank, z.enum(FOCUS).optional()),   // which part stays visible when the photo is cropped
 }).optional());
 
 // The same fields on pages, articles and stories (see the CMS form order):
@@ -129,6 +135,9 @@ const gallery = defineCollection({
     updated: optionalDate,
     // Gallery label ids (the Gallery labels, not the Knowledge Center labels). All photos of the entry share them.
     labels: z.array(z.string()).default([]),
+    // Gallery mosaic: the tile size (empty / auto = random but fixed) and which part of the first photo stays visible
+    tile: z.preprocess(blank, z.enum(['auto', 'small', 'wide', 'tall', 'big']).optional()),
+    focus: z.preprocess(blank, z.enum(FOCUS).optional()),
     photos: z
       .array(z.object({
         image: z.string(),

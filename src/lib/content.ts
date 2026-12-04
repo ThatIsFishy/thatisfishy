@@ -104,7 +104,7 @@ export async function getGallery() {
 }
 
 // ----- The heading photo (the "Heading photo" group in the CMS) -----
-export type Cover = { image: string; alt: string; source?: 'own' | 'ai' | 'external'; credit?: string; intro?: string; body?: string };
+export type Cover = { image: string; alt: string; source?: 'own' | 'ai' | 'external'; credit?: string; intro?: string; body?: string; layout?: 'side' | 'wide'; height?: 'low' | 'medium' | 'high'; focus?: string };
 // The heading photo of a page, article, story or label, or nothing when no photo is picked.
 // An empty alt text falls back to the title.
 export function coverOf(data: any): Cover | undefined {
@@ -112,12 +112,34 @@ export function coverOf(data: any): Cover | undefined {
   if (!c?.image) return undefined;
   return { ...c, alt: c.alt || data.title || data.name || '' };
 }
+// Crop focus (CMS 3 × 3 grid) as a CSS object-position; empty = the centre
+const FOCUS_POS: Record<string, string> = {
+  'top-left': '0% 0%', top: '50% 0%', 'top-right': '100% 0%',
+  left: '0% 50%', center: '50% 50%', right: '100% 50%',
+  'bottom-left': '0% 100%', bottom: '50% 100%', 'bottom-right': '100% 100%',
+};
+export const focusPos = (f?: string) => FOCUS_POS[f ?? ''] ?? '50% 50%';
+// D2: the heading photo as a wide band across the screen (computers) instead of next to the text
+export const isWide = (data: any) => Boolean(coverOf(data)) && data?.cover?.layout === 'wide';
+// Gallery mosaic: the tile size. "Automatic" (or empty) = random but fixed: it comes from the entry's own name,
+// so a photo keeps its size on every visit. About half the tiles are small, the rest wide, tall or big.
+export function tileOf(entry: { id: string; data: any }): 'small' | 'wide' | 'tall' | 'big' {
+  const t = entry.data?.tile;
+  if (t && t !== 'auto') return t;
+  let h = 2166136261;
+  for (const c of entry.id) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  const r = (h >>> 0) % 100;
+  return r < 50 ? 'small' : r < 67 ? 'wide' : r < 84 ? 'tall' : 'big';
+}
 // Page heading (title, introduction, photo, line with a bubble): how wide it is and where the title sits.
 //   main pages (in the top menu): 'main-photo' = the whole screen; 'main' (no photo) = centred, story-heading width
 //   all other pages, articles and stories: 'sub' = story-heading width
 // Title position (CMS "Title position"): left / center / right; default left on main pages, center elsewhere.
 export function headOf(data: any, main: boolean) {
-  const ph = main ? (coverOf(data) ? 'main-photo' : 'main') : 'sub';
+  // a wide photo sits in its own band above the title, so the heading itself is laid out as without a photo
+  const side = coverOf(data) && !isWide(data);
+  const ph = main ? (side ? 'main-photo' : 'main') : 'sub';
   const tpos = ['left', 'center', 'right'].includes(data?.titlePosition) ? data.titlePosition : main ? 'left' : 'center';
   return { ph, tpos } as const;
 }
