@@ -205,7 +205,7 @@ const H = headOf(data, isMainPage(data));
   /* nature pieces and milestone boards: fixed, never move */
   .jr-piece { position: absolute; z-index: 1; width: 64px; height: 77px; pointer-events: none; }
   .jr-sign { position: absolute; z-index: 1; width: 128px; height: 98px; pointer-events: none; }
-  .jr-sign .t { position: absolute; left: 6px; right: 6px; top: 12px; height: 46px; display: grid; place-items: center; text-align: center; font: 700 1.25rem/1 var(--hand); color: #B26D0E; }
+  .jr-sign .t { position: absolute; left: 6px; right: 6px; top: 12px; height: 46px; display: grid; place-items: center; text-align: center; font: 700 1.25rem/1 var(--hand); color: #B26D0E; overflow: hidden; overflow-wrap: break-word; }
   @media (max-width: 44rem) {
     .jr-btn .lg { display: none; } .jr-btn .sm { display: inline; }
     .jr-bar { gap: .6rem; }
@@ -410,6 +410,7 @@ const H = headOf(data, isMainPage(data));
           const el = document.createElement('div'); el.className = 'jr-sign';
           el.innerHTML = `<svg viewBox="0 0 128 98" width="128" height="98"><g filter="url(#wood)"><rect x="60" y="50" width="8" height="40" fill="#B8956A"/><ellipse cx="64" cy="92" rx="20" ry="5" fill="#B8956A"/><ellipse cx="64" cy="89" rx="20" ry="5" fill="#EED8B0"/><rect x="2" y="10" width="124" height="50" rx="5" fill="#B8956A"/><rect x="2" y="6" width="124" height="50" rx="5" fill="#EED8B0"/><rect x="2" y="6" width="124" height="50" rx="5" fill="none" stroke="#D2B17F" stroke-width="2"/><circle cx="12" cy="16" r="2" fill="#B8956A"/><circle cx="116" cy="16" r="2" fill="#B8956A"/></g></svg><span class="t">${ms}</span>`;
           el.dataset.key = key; el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; add.appendChild(el);
+          fit(el);
           take(bx(s.x, s.y, sw, sh));
         }
       }
@@ -556,6 +557,13 @@ const H = headOf(data, isMainPage(data));
   const redraw = () => { if (box.clientWidth !== drawnW || box.scrollHeight !== drawnH) draw(); };
   addEventListener('scroll', () => place(), { passive: true }); addEventListener('resize', redraw);
   addEventListener('load', redraw); draw();
+  // a long text on a board: the handwriting gets smaller until it fits (again when the hand font is ready)
+  function fit(el: HTMLElement) {
+    const t = el.querySelector<HTMLElement>('.t'); if (!t) return;
+    t.style.fontSize = '';
+    for (let f = 20; f > 11 && (t.scrollHeight > t.clientHeight || t.scrollWidth > t.clientWidth); f--) t.style.fontSize = `${f - 1}px`;
+  }
+  document.fonts?.ready.then(() => box.querySelectorAll<HTMLElement>('.jr-sign').forEach(fit));
   const shown = () => { redraw(); box.classList.remove('wait'); };
   Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1200))]).then(shown);
   }
