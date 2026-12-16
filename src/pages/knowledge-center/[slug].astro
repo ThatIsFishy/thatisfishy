@@ -24,7 +24,7 @@ const H = headOf(entry.data, false);
     <WideBand data={entry.data} />
     <h1 data-ph={H.ph} data-tpos={H.tpos}>{entry.data.title}</h1>
     <EntryHead ph={H.ph} data={entry.data} body={entry.body} labels={own} showDateByDefault />
-    <MainText hasBody={Boolean(entry.body?.trim()) && !noticeOf(entry.data)} headings={headings} title={entry.data.title}><Content /></MainText>
+    <MainText hasBody={Boolean(entry.body?.trim()) && !noticeOf(entry.data)} headings={headings} title={entry.data.title} feedback={noticeOf(entry.data) ? undefined : 'article'}><Content /></MainText>
     {/* The nitrogen cycle article ends with the cycle tool, with the guide already open. */}
     {entry.id === 'what-is-the-nitrogen-cycle' && !noticeOf(entry.data) && <NitrogenCycle foldable={false} articleLink={false} />}
     {/* Always the last block of the page: new modules go above this line. */}

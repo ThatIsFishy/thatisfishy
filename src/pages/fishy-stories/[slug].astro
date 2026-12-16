@@ -40,7 +40,7 @@ const H = headOf(entry.data, false);
       <h1 data-tpos={H.tpos}>{entry.data.title}</h1>
     </div>
     <EntryHead ph={H.ph} data={entry.data} body={entry.body} showDateByDefault diary />
-    <MainText hasBody={Boolean(entry.body?.trim()) && !noticeOf(entry.data)} headings={headings} title={entry.data.title} signoff={entry.data.signoff ?? ''}><Content /></MainText>
+    <MainText hasBody={Boolean(entry.body?.trim()) && !noticeOf(entry.data)} headings={headings} title={entry.data.title} feedback={noticeOf(entry.data) ? undefined : 'story'} signoff={entry.data.signoff ?? ''}><Content /></MainText>
     <StoryNav prev={prev} next={next} />
     {/* Always the last block of the page: new modules go above this line. */}
     {!noticeOf(entry.data) && <Related kind="story" id={entry.id} exclude={[prev?.id, next?.id].filter(Boolean) as string[]} />}

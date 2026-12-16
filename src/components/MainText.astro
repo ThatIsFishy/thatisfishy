@@ -1,4 +1,5 @@
 ---
+import Feedback from './Feedback.astro';
 import Break3 from './Break3.astro';
 import Toc from './Toc.astro';
 import Sources from './Sources.astro';
@@ -8,8 +9,8 @@ import Sources from './Sources.astro';
 // With 3 or more headings (H2/H3) the text starts with "On this page" (a table of contents, see Toc.astro).
 // Sources and useful links (if any) end the text, before the three bubbles (see Sources.astro).
 // With `signoff` (Fishy Stories, diary style) the text sits on a paper page and ends with the handwritten sign-off.
-interface Props { hasBody?: boolean; before?: boolean; headings?: { depth: number; slug: string; text: string }[]; title?: string; signoff?: string; }
-const { hasBody = true, before = false, headings = [], title = '', signoff } = Astro.props;
+interface Props { hasBody?: boolean; before?: boolean; headings?: { depth: number; slug: string; text: string }[]; title?: string; signoff?: string; feedback?: 'article' | 'story'; }
+const { hasBody = true, before = false, headings = [], title = '', signoff, feedback } = Astro.props;
 const sheet = signoff !== undefined;
 ---
 {hasBody && (
@@ -30,6 +31,7 @@ const sheet = signoff !== undefined;
       </div>
     )}
     <Sources />
+    {feedback && <Feedback kind={feedback} />}
     <Break3 />
   </Fragment>
 )}
