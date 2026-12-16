@@ -1,0 +1,63 @@
+---
+// F6 "Swim to top": a small bubble with an arrow in the bottom right corner.
+// It shows once the page top has scrolled away (the "On this page" bar sticks under the menu,
+// or, on pages without that bar, the page title has left the screen). A click jumps straight to the top.
+// The colour follows the page (--water: blue, gold-brown on Fishy Stories). No movement, no hover highlight.
+---
+<button class="swim-top" type="button" aria-label="Swim to top" hidden data-swim-top>
+  <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false">
+    <circle cx="20" cy="20" r="17" fill="var(--surface)" stroke="currentColor" stroke-width="2.5" />
+    <circle cx="27.5" cy="11.5" r="2.4" fill="currentColor" />
+    <path d="M19 27V15M13.5 20.5L19 15L24.5 20.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+  <span class="swim-top-text" aria-hidden="true">Swim to top</span>
+</button>
+
+<style>
+  .swim-top {
+    position: fixed; right: 2.2rem; bottom: 2.6rem; z-index: 30;
+    display: block;
+    padding: 0; border: 0; background: none; cursor: pointer; color: var(--water);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .swim-top[hidden] { display: none; }
+  /* the text sits under the bubble (computer only, when pointing at it) */
+  .swim-top svg { display: block; width: 40px; height: 40px; filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--ink) 18%, transparent)); }
+  .swim-top-text {
+    display: none; position: absolute; top: calc(100% + .35rem); left: 50%; transform: translateX(-50%); white-space: nowrap; font: 500 .95rem/1 var(--head); letter-spacing: .01em;
+    padding: .4rem .6rem; border-radius: 999px; background: var(--surface); color: var(--water);
+    border: 1px solid var(--line); text-decoration: none;
+  }
+  @media (hover: hover) { .swim-top:hover .swim-top-text { display: block; } }
+  .swim-top:focus { outline: none; }
+  .swim-top:focus-visible svg { outline: 2px solid var(--water); outline-offset: 2px; border-radius: 50%; }
+  @media (max-width: 44rem) {
+    .swim-top { right: .8rem; bottom: .8rem; }
+    .swim-top svg { width: 34px; height: 34px; }
+  }
+  @media print { .swim-top { display: none !important; } }
+</style>
+
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('[data-swim-top]');
+  if (btn) {
+    const topBar = document.querySelector<HTMLElement>('header.site');
+    const toc = document.querySelector<HTMLElement>('.toc');
+    const title = document.querySelector<HTMLElement>('main h1');
+    function check() {
+      const topH = topBar?.offsetHeight ?? 64;
+      let show: boolean;
+      if (toc) show = toc.getBoundingClientRect().top <= topH + 1 && window.scrollY > 0;
+      else if (title) show = title.getBoundingClientRect().bottom <= topH;
+      else show = window.scrollY > window.innerHeight;
+      if (btn!.hidden === show) btn!.hidden = !show;
+    }
+    addEventListener('scroll', check, { passive: true });
+    addEventListener('resize', check);
+    check();
+    btn.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      btn.blur();
+    });
+  }
+</script>

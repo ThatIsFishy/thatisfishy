@@ -16,6 +16,7 @@ import oswald700 from '@fontsource/oswald/files/oswald-latin-700-normal.woff2?ur
 import lora400 from '@fontsource/lora/files/lora-latin-400-normal.woff2?url';
 import caveat600 from '@fontsource/caveat/files/caveat-latin-600-normal.woff2?url';
 import caveat700 from '@fontsource/caveat/files/caveat-latin-700-normal.woff2?url';
+import SwimTop from '../components/SwimTop.astro';
 import SideBubbles from '../components/SideBubbles.astro';
 import Break1 from '../components/Break1.astro';
 import { SITE_NAME, SITE_URL, TAGLINE, START_YEAR, SHOW_SHOPS, SHOW_RATING } from '../consts';
@@ -159,6 +160,7 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
       <slot />
     </main>
     <SideBubbles />
+    <SwimTop />
     <footer class="site">
       <Break1 />
       <nav class="footer-links" aria-label="Footer">
