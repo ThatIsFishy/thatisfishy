@@ -1,0 +1,236 @@
+/* TOOLS pages (/tools/…): the lab notebook look in greens (square grid paper, numbered headings, taped-in cards,
+   dossiers). Like diary.css turns the blue into gold on Fishy Stories, this turns it into greens.
+   A page joins in with a wrapper that has the class "lab". The top menu keeps its blue line. */
+:root:has(.lab) {
+  --water: #2C7A57; --ink: #183A2D; --muted: #557566;
+  --bg: #EFF6F1; --surface: #FCFEFD; --line: #CFE3D6;
+  --leaf: #7DBE9A; --mint: #DDEFE4; --moss: #4E8A5F; --deep: #1F5C42;
+  --grid: rgb(44 122 87 / .07);
+}
+:root[data-theme="dark"]:has(.lab) {
+  --water: #66D3A4; --ink: #E3F2EA; --muted: #9DC2B1;
+  --bg: #0E211A; --surface: #15302A; --line: #2A4B3F;
+  --leaf: #3E8A66; --mint: #1C3A31; --moss: #7FC79A; --deep: #A9E7C8;
+  --grid: rgb(102 211 164 / .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):has(.lab) {
+    --water: #66D3A4; --ink: #E3F2EA; --muted: #9DC2B1;
+    --bg: #0E211A; --surface: #15302A; --line: #2A4B3F;
+    --leaf: #3E8A66; --mint: #1C3A31; --moss: #7FC79A; --deep: #A9E7C8;
+    --grid: rgb(102 211 164 / .06);
+  }
+}
+/* the top menu keeps its blue (his signature) */
+:root:has(.lab) header.site { --water: #0a6aa6; }
+:root[data-theme="dark"]:has(.lab) header.site { --water: #4fc3f7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):has(.lab) header.site { --water: #4fc3f7; } }
+
+/* square grid paper */
+:root:has(.lab) body {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+
+/* mode choice under the heading */
+.lab-modes { display: flex; justify-content: center; gap: .5rem; margin: 0 auto 2rem; flex-wrap: wrap; }
+.lab-modes a { font: 500 1rem/1 var(--head); padding: .65rem 1.1rem; border-radius: 999px; border: 1.5px solid var(--water); color: var(--water); text-decoration: none; background: var(--surface); }
+.lab-modes a[aria-current] { background: var(--water); color: var(--surface); }
+
+/* numbered headings with a line on the left (lab notes) */
+.lab .lab-h { display: flex; align-items: baseline; gap: .5rem; border-left: 4px solid var(--water); padding-left: .6rem; margin: 1.8rem 0 .9rem; }
+.lab .lab-h b { color: var(--water); }
+
+/* taped-in lab card */
+.lab-card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 3px 10px rgb(0 0 0 / .05); }
+.lab-card::before { content: ""; position: absolute; top: -9px; left: 50%; width: 64px; height: 18px; transform: translateX(-50%) rotate(-2deg); background: color-mix(in srgb, var(--leaf) 45%, transparent); border-radius: 2px; }
+
+.lab input[type=number], .lab input[type=text] { width: 100%; box-sizing: border-box; padding: .5rem .6rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.lab label { font: 500 .95rem/1.2 var(--head); color: var(--ink); display: block; margin-bottom: .25rem; }
+.lab .note-ex { font-size: .85rem; color: var(--muted); font-style: italic; }
+
+/* units switch (Metric / Imperial) */
+.lab .units { display: inline-flex; border: 1.5px solid var(--water); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.lab .units button { border: 0; background: none; padding: .5rem 1rem; font: 500 .95rem/1 var(--head); color: var(--water); cursor: pointer; }
+.lab .units button[aria-pressed="true"] { background: var(--water); color: var(--surface); }
+/* the row under the heading: units on the left, the Tips switch on the right */
+.lab .tl-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1.4rem 0 1rem; flex-wrap: wrap; }
+/* Tips switch: the gourami swims right (open, faces right) or left (closed, faces left) */
+.lab .gswitch { display: inline-flex; align-items: center; gap: .55rem; border: 0; background: none; cursor: pointer; padding: 0; font: 500 1rem/1 var(--head); color: var(--ink); }
+.lab .gs-track { position: relative; width: 74px; height: 32px; border-radius: 999px; background: var(--mint); border: 1.5px solid var(--water); }
+.lab .gs-fish { position: absolute; top: 3px; left: 4px; width: 34px; height: 25px; transition: left .35s ease; transform: scaleX(-1); }
+.lab .gswitch[aria-pressed="true"] .gs-track { background: color-mix(in srgb, var(--leaf) 55%, var(--surface)); }
+.lab .gswitch[aria-pressed="true"] .gs-fish { left: 34px; transform: none; }
+@media (prefers-reduced-motion: reduce) { .lab .gs-fish { transition: none; } }
+/* Tips column */
+.lab .tips { position: sticky; top: calc(var(--top-h, 4rem) + 1rem); padding: 1.2rem 1rem 1rem; }
+.lab .tips h2 { font-size: 1.25rem; margin: 0 0 .2rem; }
+.lab .tip-for { font: 500 .85rem/1.2 var(--head); color: var(--muted); margin: 0 0 1rem; }
+/* tip notes are STICKY NOTES (like in Fishy Stories); colour chosen in the CMS, neutral paper when none */
+.lab .tip-note { --nb: #EEEBE2; color: #2E2A22; background: var(--nb); padding: .8rem .9rem; margin: 0 0 1.1rem; font-size: .92rem; line-height: 1.45; box-shadow: 0 6px 14px rgb(30 40 30 / .15); transform: rotate(-.8deg); }
+.lab .tip-note:nth-of-type(even) { transform: rotate(.9deg); }
+.lab .tip-note[data-c="yellow"] { --nb: #FCEDA8; }
+.lab .tip-note[data-c="green"] { --nb: #CFEBDD; }
+.lab .tip-note[data-c="orange"] { --nb: #FBD5C8; }
+.lab .tip-note[data-c="blue"] { --nb: #D2E5F3; }
+.lab .tip-art { display: block; text-decoration: none; color: var(--ink); border: 1px solid var(--line); border-top: 3px solid var(--tc, var(--line)); border-radius: 8px; padding: .6rem .8rem; margin: 0 0 1rem; background: var(--surface); }
+.lab .tip-art small { display: inline-block; font: 500 .75rem/1 var(--head); color: var(--muted); margin-bottom: .3rem; }
+.lab .tip-art b { display: block; font: 600 .98rem/1.25 var(--head); }
+.lab .tip-art:hover b { color: var(--water); }
+.lab .tip-note p { margin: 0 0 .5rem; } .lab .tip-note p:last-child { margin: 0; }
+.lab .tip-note a { color: #0a5a8c; }
+.lab .tip-none { font-size: .9rem; color: var(--muted); font-style: italic; margin: 0; }
+
+/* a tool's values and results (built by src/lib/tools.ts) */
+.lab .tl-name { margin: 0 0 .9rem; font-size: 1.35rem; border-left: 4px solid var(--water); padding-left: .6rem; }
+.lab .tl-box { padding: 1.3rem 1.2rem 1.1rem; }
+.lab .tl-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .8rem; }
+.lab .tl-out { display: grid; gap: .3rem; }
+.lab .tl-in + .tl-out { margin-top: 1rem; }
+.lab .tl-out p { display: flex; justify-content: space-between; gap: 1rem; margin: 0; border-bottom: 1px dashed var(--line); padding-bottom: .3rem; }
+.lab .tl-out b { color: var(--water); font: 600 1.1rem var(--head); }
+.lab .tl-soon-text { margin: 0; color: var(--muted); font-style: italic; }
+
+/* the same three columns on a tool page and on the disc page: left edge (Your project), the tool, Tips.
+   Closing the tips keeps their space empty, so the tool never changes size or place. */
+.lab .tl-cols { display: grid; grid-template-columns: 16rem minmax(0, 1fr) 16rem; gap: 1.6rem; align-items: start; }
+.lab .tl-cols.no-tips .tips { visibility: hidden; }
+@media (max-width: 70rem) {
+  .lab .tl-cols { grid-template-columns: 1fr; gap: 1rem; }
+  .lab .tl-edge { display: none; }
+  .lab .tl-cols .tips { position: relative; top: 0; }
+  .lab .tl-cols.no-tips .tips { display: none; }
+}
+/* the round bubble buttons (arrows) */
+.lab .bub-btn { padding: 0; border: 0; background: none; cursor: pointer; color: var(--water); }
+.lab .bub-btn svg { display: block; filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--ink) 16%, transparent)); }
+.lab .gswitch.init .gs-fish { transition: none; }
+/* Download / Upload */
+.lab .tl-files { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; }
+.lab .tl-filemsg { font-size: .9rem; margin: .6rem 0 0; text-align: center; color: var(--water); }
+.lab .tl-filemsg[data-ok="false"] { color: var(--warn); }
+.lab input[aria-invalid] { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+
+/* ===== WHITEBOARD ("Your project" and "Tips"): titles and names written with a marker (Caveat),
+   numbers in normal text; tips hang from round magnets. Dark mode: a soft grey board in a darker frame. ===== */
+.lab { --hand: Caveat, cursive; --wb-board: linear-gradient(160deg, #FFFFFF 0%, #F4F7F9 55%, #FFFFFF 100%); --wb-frame: #C7CDD3; --wb-edge: #AEB6BD;
+  --wb-ink: #1F3B5C; --wb-ink2: #36506E; --wb-green: #1E6B4B; --wb-muted: #557566; }
+:root[data-theme="dark"] .lab { --wb-board: linear-gradient(160deg, #C9CED2 0%, #BCC2C7 55%, #C6CBD0 100%); --wb-frame: #5D656C; --wb-edge: #4A5157; --wb-muted: #46524C; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lab { --wb-board: linear-gradient(160deg, #C9CED2 0%, #BCC2C7 55%, #C6CBD0 100%); --wb-frame: #5D656C; --wb-edge: #4A5157; --wb-muted: #46524C; } }
+.lab .board { background: var(--wb-board); border: 9px solid var(--wb-frame); border-radius: 6px; color: var(--wb-ink);
+  box-shadow: inset 0 0 0 1px var(--wb-edge), 0 4px 12px rgb(0 0 0 / .12); padding: 1.1rem 1rem 1.6rem; }
+.lab .board::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: -9px; height: 7px; background: var(--wb-edge); border-radius: 0 0 4px 4px; }   /* the marker tray */
+.lab .board h2 { font: 700 1.9rem/1 var(--hand); color: var(--wb-green); margin: 0 0 .3rem; }
+.lab .board .tip-for { font: 600 1.2rem/1 var(--hand); color: var(--wb-ink2); margin: 0 0 1rem; }
+.lab .board .note-ex, .lab .board .tip-none { color: var(--wb-muted); }
+.lab .board .btn.alt { background: #fff; color: var(--wb-ink); }
+.lab .board .tip-art { background: #fff; color: var(--wb-ink); border-color: #D5DCE2; }
+.lab .board .tip-art small { color: var(--wb-muted); }
+/* magnets: one on each sticky note (colours take turns), two on each article card */
+.lab .board .tip-note, .lab .board .tip-art { position: relative; margin-top: 1.1rem; }
+.lab .board .tip-note::before, .lab .board .tip-art::before, .lab .board .tip-art::after { content: ""; position: absolute; top: -9px; width: 18px; height: 18px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffffaa 0 18%, transparent 20%), var(--mag, #D9534F); box-shadow: 0 2px 3px rgb(0 0 0 / .3); }
+.lab .board .tip-note::before { left: 50%; margin-left: -9px; }
+.lab .board .tip-note:nth-of-type(4n+2) { --mag: #2F7FC1; }
+.lab .board .tip-note:nth-of-type(4n+3) { --mag: #E0A21B; }
+.lab .board .tip-note:nth-of-type(4n+4) { --mag: #2C9C6A; }
+.lab .board .tip-art { --mag: #2C9C6A; }
+.lab .board .tip-art::before { left: 18px; } .lab .board .tip-art::after { right: 18px; }
+
+/* ===== INDEX CARDS (the tool boxes): a green top strip with a thin coral line, faint ruled lines ===== */
+.lab .icard { position: relative; background: repeating-linear-gradient(transparent 0 27px, color-mix(in srgb, var(--water) 13%, transparent) 27px 28px), var(--surface);
+  border: 1px solid var(--line); border-top: 10px solid var(--water); border-radius: 4px; box-shadow: 0 3px 10px rgb(0 0 0 / .07), inset 0 3px 0 #E0736B; overflow: hidden; }
+.lab .icard.thin { border-top-width: 6px; box-shadow: 0 3px 10px rgb(0 0 0 / .07), inset 0 2px 0 #E0736B; }
+/* with a name: the name sits in a full green strip */
+.lab .icard.named { border-top: 1px solid var(--line); box-shadow: 0 3px 10px rgb(0 0 0 / .07); padding-top: 0; }
+.lab .icard.named .tl-name { margin: 0 -1.2rem 1rem; padding: .6rem 1.2rem; border-left: 0; background: var(--water); color: var(--surface); font-size: 1.2rem; border-bottom: 3px solid #E0736B; }
+:root[data-theme="dark"] .lab .icard.named .tl-name { color: #0E211A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lab .icard.named .tl-name { color: #0E211A; } }
+
+/* ===== the visitor's NOTES on a tool card (yellow, own title, fold arrow, Delete at the bottom right) ===== */
+.lab .tl-addnote { margin-left: auto; display: inline-flex; align-items: center; gap: .3rem; font: 500 .85rem/1 var(--head); color: var(--water); background: var(--surface); border: 0; border-radius: 999px; padding: .38rem .7rem; cursor: pointer; white-space: nowrap; }
+.lab .icard.named .tl-name { display: flex; align-items: center; gap: .6rem; }
+.lab .tn-list { display: grid; gap: .6rem; margin-top: 1rem; }
+.lab .tn { background: #FFF9D6; border-left: 4px solid #E0A21B; border-radius: 0 6px 6px 0; color: #3B3420; }
+.lab .tn-top { display: flex; align-items: center; gap: .5rem; padding: .45rem .7rem; }
+.lab .tn-fold { border: 0; background: none; padding: 0; width: 1rem; font: 600 .9rem/1 var(--head); color: #6B5310; cursor: pointer; }
+.lab .tn-title { flex: 1; min-width: 0; width: auto; font: 700 1.2rem/1.1 var(--hand); color: #6B5310; border: 0 !important; border-bottom: 1.5px dashed #D9C67A !important; border-radius: 0 !important; background: transparent !important; padding: .1rem .1rem .15rem !important; }
+.lab .tn-title::placeholder { color: #B9A253; }
+.lab .tn.closed .tn-title { border-bottom-color: transparent !important; }
+.lab .tn-acts { display: flex; align-items: center; gap: .8rem; }
+.lab .tn-acts button { border: 0; background: none; padding: 0; font: 500 .78rem/1 var(--head); color: #6B5310; cursor: pointer; white-space: nowrap; }
+.lab .tn-acts button:hover { text-decoration: underline; }
+.lab .tn-floating { font: 500 .72rem/1 var(--head); color: #8A7430; background: #F2E39A; border-radius: 999px; padding: .2rem .5rem; }
+.lab .tn-body { padding: 0 .7rem .5rem; }
+.lab .tn.closed .tn-body { display: none; }
+.lab .tn textarea { width: 100%; box-sizing: border-box; min-height: 3.4rem; font: 400 .95rem/1.4 var(--body); padding: .4rem .5rem; border: 1px solid #E6D9A2; border-radius: 4px; background: #fff; color: #333; resize: vertical; }
+.lab .tn-foot { display: flex; justify-content: flex-end; align-items: center; margin-top: .3rem; min-height: 1.5rem; }
+.lab .tn-del { border: 0; background: none; padding: 0; font: 500 .78rem/1 var(--head); color: #B0473F; cursor: pointer; }
+.lab .tn-del:hover { text-decoration: underline; text-underline-offset: 2px; }
+.lab .tn-ask { display: flex; align-items: center; gap: .5rem; font: 400 .85rem var(--body); color: #6B5310; }
+.lab .tn-ask button { font: 500 .78rem/1 var(--head); padding: .3rem .6rem; border-radius: 999px; cursor: pointer; }
+.lab .tn-ask .y { background: #B0473F; color: #fff; border: 0; } .lab .tn-ask .k { background: #fff; color: #6B5310; border: 1.5px solid #6B5310; }
+
+/* notes on the whiteboard: one line each, opens and folds on its own */
+.lab .wbn { margin: .2rem 0 0 .1rem; }
+.lab .wbn-line { all: unset; cursor: pointer; font: 600 1.1rem/1.2 var(--hand); color: var(--wb-ink2); }
+.lab .wbn-line:hover { color: var(--wb-green); }
+.lab .wbn-text { font: 400 .85rem/1.4 var(--body); color: var(--wb-ink); background: #FFF9D6; border-left: 3px solid #E0A21B; padding: .3rem .5rem; margin: .2rem 0 .3rem 1rem; }
+
+/* shared values: filled in by another tool, changed there */
+.lab .tl-shared input { background: color-mix(in srgb, var(--mint) 60%, var(--surface)) !important; color: var(--muted) !important; }
+.lab .tl-from { display: inline-flex; margin-top: .3rem; font: 500 .78rem/1 var(--head); color: var(--water); background: var(--mint); border: 0; border-radius: 999px; padding: .25rem .55rem; cursor: pointer; }
+
+/* ===== FLOATING notes (disc page, computers) ===== */
+.lab .fl-layer { position: fixed; inset: 0; pointer-events: none; z-index: 25; }   /* under the top menu (it is higher) */
+.lab .fl-group { position: fixed; width: 16rem; pointer-events: auto; display: grid; gap: 4px; }
+.lab .fl-group.dragging { z-index: 26; }
+.lab .fl-side { display: grid; gap: 4px; margin-bottom: 14px; }
+.lab .fl-side:empty { display: none; }
+.lab .fl { background: #FFF4B8; border-radius: 3px; box-shadow: 0 6px 16px rgb(40 40 20 / .22); font: 400 .9rem/1.4 var(--body); color: #3B3420; }
+.lab .fl-h { display: flex; align-items: center; gap: .4rem; padding: .4rem .55rem; border-bottom: 1px dashed #E2CF7E; cursor: grab; user-select: none; touch-action: none; }
+.lab .dragging .fl-h { cursor: grabbing; }
+.lab .fl.folded .fl-h { border-bottom: 0; }
+.lab .fl-grip { color: #B9A253; font-size: .9rem; letter-spacing: -2px; }
+.lab .fl-fold, .lab .fl-back { border: 0; background: none; padding: .15rem .3rem; border-radius: 4px; font: 600 .85rem/1 var(--head); color: #6B5310; cursor: pointer; }
+.lab .fl-back:hover { background: #F2E39A; }
+.lab .fl-h b { flex: 1; font: 700 1.2rem/1.1 var(--hand); color: #6B5310; }
+.lab .fl-tool { display: block; font: 500 .7rem/1 var(--head); color: #8A7430; letter-spacing: .03em; text-transform: uppercase; padding: .35rem .55rem 0; }
+.lab .fl-t { padding: .2rem .55rem .5rem; }
+.lab .fl.folded .fl-t, .lab .fl.folded .fl-tool { display: none; }
+.lab .tl-putall { font: 500 .85rem/1 var(--head); color: var(--water); border: 1.5px solid var(--water); background: var(--surface); border-radius: 999px; padding: .4rem .8rem; cursor: pointer; }
+.lab .tl-putall-ask { display: inline-flex; align-items: center; gap: .45rem; font: 400 .88rem var(--body); color: var(--ink); background: var(--surface); border: 1.5px solid #E0736B; border-radius: 999px; padding: .3rem .4rem .3rem .8rem; }
+.lab .tl-putall-ask button { font: 500 .78rem/1 var(--head); padding: .3rem .6rem; border-radius: 999px; cursor: pointer; }
+.lab .tl-putall-ask .y { background: var(--water); color: var(--surface); border: 0; } .lab .tl-putall-ask .n { background: var(--surface); color: var(--ink); border: 1.5px solid var(--ink); }
+.lab .tl-top-right { display: flex; align-items: center; gap: 1rem; }
+
+/* ===== "Print / save as PDF": the sheet on a clipboard (only the sheet is printed) ===== */
+.ps-overlay { position: fixed; inset: 0; z-index: 100; background: rgb(14 33 26 / .55); overflow: auto; display: grid; justify-items: center; padding: 2rem 1rem; }
+.ps-inner { width: min(40rem, 100%); }
+.ps-bar { display: flex; justify-content: center; gap: .6rem; margin-bottom: 1.6rem; }
+.ps-board { position: relative; background: #9C8664; border-radius: 14px; padding: 30px 20px 22px; box-shadow: 0 8px 22px rgb(0 0 0 / .3); }
+.ps-clip { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); width: 150px; height: 62px; z-index: 2; border-radius: 10px 10px 6px 6px; background: linear-gradient(#EEF1F3, #AEB4BA); box-shadow: 0 3px 4px rgb(0 0 0 / .3), inset 0 1px 0 #fff; }
+.ps-clip::after { content: ""; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 54px; height: 14px; border-radius: 8px; background: #8A9096; }
+.ps-hint { text-align: center; color: #fff; font-size: .9rem; margin: 1rem 0 0; }
+.ps-sheet { background: #fff; color: #183A2D; border-radius: 3px; padding: 46px 30px 30px; font: 400 .95rem/1.45 Lora, Georgia, serif; box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
+.ps-sheet header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #2C7A57; padding-bottom: 8px; }
+.ps-sheet h1 { font: 600 1.5rem/1.1 Oswald, sans-serif; margin: 0; color: #183A2D; }
+.ps-sheet header p { font: 500 .8rem Oswald, sans-serif; color: #557566; letter-spacing: .03em; text-transform: uppercase; margin: .2rem 0 0; }
+.ps-sheet h2 { font: 600 1.1rem Oswald, sans-serif; margin: 18px 0 6px; color: #2C7A57; }
+.ps-sheet table { width: 100%; border-collapse: collapse; }
+.ps-sheet td { padding: 4px 0; border-bottom: 1px dashed #CFE3D6; } .ps-sheet td + td { text-align: right; }
+.ps-sheet tr.res td { font-weight: 700; border-bottom: 0; } .ps-sheet tr.res td + td { color: #2C7A57; }
+.ps-sheet .ps-note { margin: 8px 0 0; padding: 6px 10px; background: #FFF9D6; border-left: 3px solid #E0A21B; font-size: .85rem; }
+.ps-sheet .ps-soon { color: #557566; font-style: italic; margin: 0; }
+.ps-sheet footer { margin-top: 18px; font-size: .75rem; color: #557566; text-align: center; }
+html.ps-open { overflow: hidden; }
+@media print {
+  html.ps-open body > *:not(.ps-overlay) { display: none !important; }
+  html.ps-open .ps-overlay { position: static; background: none; padding: 0; overflow: visible; display: block; }
+  html.ps-open .ps-bar, html.ps-open .ps-hint, html.ps-open .ps-clip { display: none !important; }
+  html.ps-open .ps-board { background: none; box-shadow: none; padding: 0; }
+  html.ps-open .ps-sheet { box-shadow: none; padding: 0; }
+  html.ps-open .ps-inner { width: auto; }
+}
