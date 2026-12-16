@@ -82,6 +82,7 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/rss+xml" title={`${SITE_NAME}: new articles and stories`} href="/rss.xml" />
     {fontFiles.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
@@ -166,7 +167,7 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
       <nav class="footer-links" aria-label="Footer">
         {footerLinks.map((l) => <a href={l.href}>{l.label}</a>)}
       </nav>
-      <p>© <span id="years" data-start={START_YEAR}>{START_YEAR}</span> {SITE_NAME}</p>
+      <p>© <span id="years" data-start={START_YEAR}>{START_YEAR}</span> {SITE_NAME}<span class="rss-sep" aria-hidden="true"> · </span><a class="rss-link" href="/rss/">RSS feed</a></p>
     </footer>
     <script>
       const btn = document.getElementById('theme');

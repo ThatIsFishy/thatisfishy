@@ -1,0 +1,80 @@
+---
+// F9: the friendly page for the RSS feed (/rss/). The footer link "RSS feed" opens this page.
+// The feed itself (/rss.xml) is for feed reader apps; this page explains it, lets the visitor copy
+// the address and shows the newest posts. Not in Google and not in the site search.
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Break1 from '../components/Break1.astro';
+import ArticleCard from '../components/ArticleCard.astro';
+import StoryCard from '../components/StoryCard.astro';
+import GalleryTile from '../components/GalleryTile.astro';
+import { getLabels, getGallery, noticeOf } from '../lib/content';
+import { SITE_URL } from '../consts';
+
+const FEED = `${SITE_URL}/rss.xml`;
+const labels = await getLabels();
+const newest = <T extends { data: { date: Date } }>(list: T[]) => [...list].sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())[0];
+// The newest Knowledge Center article, the newest story and the newest gallery photo (like the three cards everywhere else)
+const article = newest((await getCollection('guides')).filter((e) => !noticeOf(e.data)));
+const story = newest((await getCollection('journal')).filter((e) => !noticeOf(e.data)));
+const photo = (await getGallery())[0];
+---
+<Base title="RSS feed" description="Follow That Is Fishy in a feed reader app." noindex>
+  <div class="column wide rss">
+    <div class="rss-pic" aria-hidden="true">
+      <img class="rss-logo rss-light" src="/logo.svg" alt="" width="200" height="160" />
+      <img class="rss-logo rss-dark" src="/logo-dark.svg" alt="" width="200" height="160" />
+    </div>
+    <h1>RSS feed</h1>
+    <p class="lead rss-text">This is my RSS feed. Copy this address into a feed reader app, and you will never miss a new article or story.</p>
+    <div class="rss-copy">
+      <input id="rss-url" type="text" value={FEED} readonly aria-label="Address of the RSS feed" />
+      <button class="btn" type="button" data-copy>Copy</button>
+    </div>
+    <p class="rss-done" data-done hidden>Copied!</p>
+    <Break1 />
+    <section class="rec rss-new" data-pagefind-ignore="all">
+      <div class="section-head">
+        <h2><svg class="bub" aria-hidden="true"><use href="#bub" /></svg> The newest posts</h2>
+      </div>
+      <div class="grid three">
+        {article && <div class="rec-item"><ArticleCard guide={article} labels={labels} /></div>}
+        {story && <div class="rec-item"><StoryCard story={story} /></div>}
+        {photo && <div class="rec-item"><div class="tiles-home"><GalleryTile entry={photo} home /></div></div>}
+      </div>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .rss { text-align: center; }
+  .rss-pic { display: flex; justify-content: center; margin: 1rem auto .4rem; }
+  .rss-logo { width: 200px; height: auto; }
+  .rss-dark { display: none; }
+  :global(:root[data-theme="dark"]) .rss-light { display: none; }
+  :global(:root[data-theme="dark"]) .rss-dark { display: block; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .rss-light { display: none; }
+    :global(:root:not([data-theme="light"])) .rss-dark { display: block; }
+  }
+  .rss-text { margin: .6rem auto 1.4rem; max-width: 34rem; }
+  .rss-copy { display: flex; gap: .5rem; justify-content: center; max-width: 30rem; margin: 0 auto; }
+  .rss-copy input { flex: 1; min-width: 0; padding: .6rem .8rem; font: inherit; font-size: .95rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+  .rss-done { margin: .5rem 0 0; color: var(--water); font-weight: 600; }
+  .rss-new { text-align: left; }
+  @media (max-width: 44rem) {
+    .rss-logo { width: 150px; }
+  }
+</style>
+
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('[data-copy]');
+  const input = document.getElementById('rss-url') as HTMLInputElement | null;
+  const done = document.querySelector<HTMLElement>('[data-done]');
+  btn?.addEventListener('click', async () => {
+    if (!input) return;
+    try { await navigator.clipboard.writeText(input.value); }
+    catch { input.select(); document.execCommand('copy'); }
+    if (done) done.hidden = false;
+  });
+</script>

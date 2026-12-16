@@ -244,8 +244,8 @@ footer.site::before { content: ""; display: block; border-top: 1px solid var(--l
 
 /* ===== Round 2: footer links, contact form ===== */
 .footer-links { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; margin-bottom: 1rem; }
-.footer-links a { color: var(--muted); }
-.footer-links a:hover { color: var(--water); }
+.footer-links a, footer.site .rss-link { color: var(--muted); }
+.footer-links a:hover, footer.site .rss-link:hover { color: var(--water); }
 
 .form { display: grid; gap: .5rem; max-width: 40rem; margin-top: 1.5rem; }
 .form label { font: 500 .95rem var(--head); margin-top: .6rem; }
