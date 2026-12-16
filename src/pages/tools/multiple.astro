@@ -1,0 +1,337 @@
+---
+// Tools: "Using multiple tools" (/tools/multiple/). The visitor ticks the tools they want; the chosen tools
+// sit in dossiers on a DISC (seen from the front and a little from above). Every dossier shows its drawing and
+// name; the ones not in front are paler. Arrows, the names in
+// "Your project", or holding the mouse button / a finger on the disc and moving left or right turn it.
+// The tools share their values (the tank size is typed once). Left: Your project (the summary, names
+// clickable). Right: the tips of the open tool. Everything stays in the visitor's own browser.
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Break1 from '../../components/Break1.astro';
+import ToolTop from '../../components/ToolTop.astro';
+import ToolTips from '../../components/ToolTips.astro';
+import ToolBack from '../../components/ToolBack.astro';
+import { getPage, noticeOf } from '../../lib/content';
+import { TOOL_ICONS } from '../../lib/tool-icons.mjs';
+import { READY } from '../../lib/tools';
+import '@fontsource/caveat/600.css';
+import '@fontsource/caveat/700.css';
+import '../../styles/lab.css';
+
+const page = await getPage('tools');
+const hidden = !!noticeOf(page.data);
+const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 999) - (b.data.position ?? 999) || a.data.title.localeCompare(b.data.title));
+const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="17" fill="var(--surface)" stroke="currentColor" stroke-width="2.2"/><circle cx="27.5" cy="10.5" r="2.2" fill="currentColor"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+---
+<Base title={`${page.data.title}: using multiple tools`} description="Use several aquarium tools together: type your values once and every tool uses them." index={!hidden} noindex={hidden} kind="Tools" hand>
+  <div class="lab dz">
+    <h1>{page.data.title}</h1>
+    <nav class="lab-modes" aria-label="How to use the tools">
+      <a href="/tools/">Using one tool</a>
+      <a href="/tools/multiple/" aria-current="page">Using multiple tools</a>
+    </nav>
+    <Break1 />
+    <ToolTop />
+
+    <div class="tl-cols">
+      <!-- LEFT: Your project (phones: a bar that opens, like "On this page") -->
+      <aside class="dz-sum board" data-sum>
+        <button class="dz-sum-bar" type="button" aria-expanded="false" data-sumbar><span data-barname>Your project</span><span aria-hidden="true">▾</span></button>
+        <div class="dz-sum-body">
+          <h2 class="dz-sum-h"><input class="wb-name" data-name placeholder="Your project" aria-label="Name of your project (click to rename)" maxlength="60" autocomplete="off" spellcheck="false"><span class="wb-pen" aria-hidden="true">✎</span></h2>
+          <div data-sumlist></div>
+          <div class="dz-files">
+            <button class="btn alt" type="button" data-upload>Upload a file</button>
+            <button class="btn" type="button" data-download>Download project</button>
+            <button class="btn alt" type="button" data-print>Print / save as PDF</button>
+          </div>
+          <p class="tl-filemsg" data-filemsg hidden></p>
+          <div class="wb-again" data-again><button type="button" class="wb-again-btn">Start again</button></div>
+          <p class="note-ex">The file opens in Excel and LibreOffice Calc, and here again to continue. Your values stay in this browser. Nothing is sent to me.</p>
+        </div>
+      </aside>
+
+      <!-- MIDDLE: choose the tools, the disc, the open tool -->
+      <div class="dz-main">
+        <details class="dz-choose icard thin" data-choose>
+          <summary>Choose your tools <span data-count></span></summary>
+          <div class="dz-ticks">
+            {tools.map((t) => READY.includes(t.id)
+              ? <label class="dz-tick"><input type="checkbox" value={t.id} /> {t.data.title}</label>
+              : <span class="dz-tick is-soon"><svg class="dz-shrimp" aria-hidden="true" focusable="false"><use href="#nl-base" width="100%" height="100%" /></svg> {t.data.title} <em>Coming soon</em></span>)}
+          </div>
+        </details>
+        <div class="dz-stage">
+          <button class="bub-btn dz-arrow" type="button" aria-label="Previous tool" data-prev><Fragment set:html={arrow('M23 13l-7 7 7 7')} /></button>
+          <div class="dz-view" tabindex="0" role="group" aria-roledescription="disc" aria-label="Your tools. Use the left and right arrow keys to turn."><div class="dz-ring" data-ring><div class="dz-plate"></div></div></div>
+          <button class="bub-btn dz-arrow" type="button" aria-label="Next tool" data-next><Fragment set:html={arrow('M17 13l7 7-7 7')} /></button>
+        </div>
+        <div class="dz-panel icard named" data-panel aria-live="polite"></div>
+      </div>
+
+      <!-- RIGHT: the tips of the open tool (written in the CMS under Tools) -->
+      <div class="dz-right" data-sidezone>
+      <div class="fl-side" data-side aria-label="Notes at the side"></div>
+      <aside class="tips board" aria-label="Tips">
+        <h2>Tips</h2>
+        <p class="tip-for" data-tipfor></p>
+        {tools.map((t) => <div class="dz-tipset" data-tips-for={t.id} hidden><ToolTips tips={t.data.tips} /></div>)}
+        <p class="tip-none" data-tipnone>Choose a tool to see its tips.</p>
+      </aside>
+      </div>
+    </div>
+    <div class="fl-layer" data-layer></div>
+  </div>
+  <template id="dz-tools">{tools.map((t) => <i data-id={t.id} data-name={t.data.title} set:html={TOOL_ICONS[t.id] ?? ''} />)}</template>
+  <ToolBack />
+</Base>
+
+<style>
+  .dz { max-width: 86rem; margin: 0 auto; }
+  /* the project name on the whiteboard (replaces "Your project") */
+  .dz-sum .dz-sum-h { display: flex; align-items: baseline; gap: .2rem; }
+  .wb-name { flex: 1; min-width: 0; font: 700 1.9rem/1 var(--hand); color: var(--wb-green); background: transparent !important; border: 0 !important; border-bottom: 2px dashed transparent !important; border-radius: 0 !important; padding: 0 !important; }
+  .wb-name::placeholder { color: var(--wb-green); opacity: 1; }
+  .wb-name:hover, .wb-name:focus { border-bottom-color: color-mix(in srgb, var(--wb-green) 40%, transparent) !important; outline: none; }
+  .wb-pen { font: 400 1rem/1 var(--body); color: var(--wb-muted); }
+  /* Start again: red marker, asks first */
+  .wb-again { text-align: center; margin: .8rem 0 0; }
+  .wb-again :global(.wb-again-btn) { all: unset; cursor: pointer; font: 600 1.15rem/1 var(--hand); color: #B0473F; text-decoration: underline; text-underline-offset: 3px; }
+  .wb-again :global(.wb-ask) { text-align: left; padding: .6rem .7rem; background: #fff; border: 2px solid #E0736B; border-radius: 6px; font: 400 .9rem/1.35 var(--body); color: var(--wb-ink); }
+  .wb-again :global(.wb-ask b) { display: block; font: 700 1.2rem/1.1 var(--hand); color: #B0473F; margin-bottom: .2rem; }
+  .wb-again :global(.wb-ask .row) { display: flex; gap: .4rem; margin-top: .5rem; }
+  .wb-again :global(.wb-ask button) { flex: 1; font: 500 .85rem/1 var(--head); padding: .5rem .3rem; border-radius: 999px; cursor: pointer; }
+  .wb-again :global(.wb-ask .yes) { background: #B0473F; color: #fff; border: 0; } .wb-again :global(.wb-ask .no) { background: #fff; color: var(--wb-ink); border: 1.5px solid var(--wb-ink); }
+  /* Choose your tools: the ones still coming are greyed out with the builder shrimp */
+  .dz .dz-tick.is-soon { opacity: .55; cursor: default; }
+  .dz-shrimp { width: 1.1rem; height: 1.1rem; color: var(--water); flex: none; }
+  .dz-tick em { font: 400 .78rem var(--body); color: var(--muted); font-style: normal; }
+  /* the right column: notes at the side, the Tips board under them */
+  .dz-right { position: sticky; top: calc(var(--top-h, 4rem) + 1rem); }
+  .dz-right :global(.tips) { position: relative; top: 0; }
+  .dz-view:focus { outline: none; }
+  .dz h1 { text-align: center; }
+  /* Your project */
+  .dz-sum { position: sticky; top: calc(var(--top-h, 4rem) + 1rem); }
+  .dz-sum-bar { display: none; }
+  .dz-sum .dz-sum-h { margin: 0 0 .6rem; }
+  .dz-sum :global(.dz-s) { padding: .45rem 0; }
+  .dz-sum :global(.dz-s > button) { all: unset; cursor: pointer; font: 700 1.35rem/1.1 var(--hand); color: var(--wb-ink); }
+  .dz-sum :global(.dz-s > button:hover) { color: var(--wb-green); }
+  .dz-sum :global(.dz-s > button:focus-visible) { outline: 2px solid var(--water); outline-offset: 2px; }
+  .dz-sum :global(.dz-s.on > button) { color: var(--wb-green); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .dz-sum :global(.dz-s p) { margin: .15rem 0 0; font: 600 1.2rem/1.2 var(--hand); color: var(--wb-ink2); display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .dz-sum :global(.dz-s p b) { font: 600 .9rem/1.2 var(--body); color: var(--wb-ink); white-space: nowrap; }   /* numbers in normal text */
+  .dz-sum :global(.dz-s p.res b) { color: var(--wb-green); }
+  .dz-sum :global(.dz-empty) { font: 600 1.15rem/1.2 var(--hand); color: var(--wb-muted); margin: 0 0 .6rem; }
+  .dz-files { display: grid; gap: .5rem; margin-top: .9rem; }
+  .dz-files .btn.alt[data-print] { font-size: .95rem; }
+  .dz-files .btn { text-align: center; }
+  /* choose */
+  .dz-choose { padding: .8rem 1rem; }
+  .dz-choose summary { cursor: pointer; font: 600 1.05rem var(--head); color: var(--water); }
+  .dz-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .35rem .8rem; margin-top: .8rem; }
+  .dz .dz-tick { font: 400 .95rem/1.3 var(--body, inherit); display: flex; gap: .4rem; align-items: center; cursor: pointer; margin: 0; }
+  .dz-tick input { accent-color: var(--water); width: 1.05rem; height: 1.05rem; flex: none; }
+  /* the disc */
+  .dz-stage { position: relative; height: 350px; margin: 1.2rem 0 .6rem; display: flex; align-items: center; }
+  .dz-view { position: relative; flex: 1; height: 100%; perspective: 1100px; perspective-origin: 50% 20%; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; }
+  .dz-view.drag { cursor: grabbing; }
+  .dz-ring { position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3,.7,.3,1); }
+  .dz-ring.nod { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .dz-ring { transition: none; } }
+  .dz-plate { position: absolute; border-radius: 50%; background: radial-gradient(circle, transparent 52%, color-mix(in srgb, var(--water) 30%, transparent) 53%, transparent 55%), color-mix(in srgb, var(--leaf) 30%, var(--surface)); border: 3px solid var(--water); box-shadow: 0 0 0 10px color-mix(in srgb, var(--leaf) 18%, transparent); }
+  .dz-ring :global(.dz-dos) { position: absolute; width: 140px; height: 170px; left: -70px; top: -170px; transform-origin: 50% 100%; }
+  /* each dossier is the folder from the Tools page: back cover + tab ("Tool 1"), a sheet of paper, the front cover */
+  .dz { --back: color-mix(in srgb, var(--leaf) 50%, var(--mint)); }
+  .dz-ring :global(.dz-dos .b) { position: absolute; top: 14px; left: 0; right: 0; bottom: 0; background: var(--back); border: 2px solid var(--water); border-radius: 3px 7px 5px 5px; }
+  .dz-ring :global(.dz-dos .tab) { position: absolute; top: 0; left: 10px; padding: .18rem .55rem .25rem; font: 500 .66rem/1 var(--head); color: var(--deep); background: var(--back); border: 2px solid var(--water); border-bottom: 0; border-radius: 6px 9px 0 0; }
+  .dz-ring :global(.dz-dos .p) { position: absolute; top: 22px; left: 10px; right: 16px; height: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 2px; transform: rotate(-1.2deg); }
+  .dz-ring :global(.dz-dos .f) { position: absolute; inset: 36px 0 0; background: var(--mint); border: 2px solid var(--water); border-radius: 9px 9px 5px 5px; box-shadow: 0 -3px 6px rgb(0 0 0 / .06); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; padding: .4rem .5rem; }
+  /* every dossier shows its drawing and its name label; the ones not in front are paler (opacity in place()) */
+  .dz-ring :global(.dz-dos .pic) { width: 58px; height: 58px; color: var(--water); }
+  .dz-ring :global(.dz-dos .pic svg) { width: 100%; height: 100%; }
+  .dz-ring :global(.dz-dos .nm) { align-self: stretch; font: 600 .95rem/1.15 var(--head); color: var(--ink); text-align: center; padding: .35rem .3rem; background: var(--surface); border: 1px solid var(--line); border-radius: 3px; }
+  /* the arrows */
+  .dz-arrow { flex: none; z-index: 2; display: flex; flex-direction: column; align-items: center; }
+  /* the open tool */
+  .dz-panel { padding: 1.3rem 1.2rem 1.1rem; }
+  .dz-panel :global(.shared) { font-size: .85rem; color: var(--muted); margin: .8rem 0 0; }
+  @media (max-width: 70rem) {
+    .dz-sum { position: sticky; top: var(--top-h, 4rem); z-index: 3; padding: 0 0 .4rem; }
+    .dz-sum-bar { display: flex; justify-content: space-between; width: 100%; padding: .6rem 1rem; border: 0; background: none; font: 700 1.5rem/1 var(--hand); color: var(--wb-green); cursor: pointer; }
+    .dz-sum-body { display: none; padding: 0 1rem 1rem; max-height: 60vh; overflow: auto; }
+    .dz-sum.open .dz-sum-body { display: block; }
+    .dz-sum .dz-sum-h { display: none; }
+    .dz-stage { height: 270px; }
+    .dz-right { position: static; }
+    .dz-arrow :global(svg) { width: 42px; height: 42px; }
+  }
+</style>
+
+<script>
+  import { load, save, reset, renderTool, TOOLDEFS, READY } from '../../lib/tools';
+  import { setupTop } from '../../lib/tool-top';
+  import { setupFiles } from '../../lib/tool-files';
+  import { renderCardNotes, addNote, boardNotesHtml, wireBoardNotes, setupFloating, floatingAllowed, anyFloating } from '../../lib/tool-notes';
+  import { openPrint } from '../../lib/tool-print';
+  const st = load();
+  const names: Record<string, string> = {}; const pics: Record<string, string> = {}; const order: string[] = [];
+  (document.getElementById('dz-tools') as HTMLTemplateElement).content.querySelectorAll('i').forEach((i) => { names[i.dataset.id!] = i.dataset.name!; pics[i.dataset.id!] = i.innerHTML; order.push(i.dataset.id!); });
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  const ring = document.querySelector<HTMLElement>('[data-ring]')!;
+  const plate = ring.querySelector<HTMLElement>('.dz-plate')!;
+  const panel = document.querySelector<HTMLElement>('[data-panel]')!;
+  const list = document.querySelector<HTMLElement>('[data-sumlist]')!;
+  const view = document.querySelector<HTMLElement>('.dz-view')!;
+  const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('.dz-tick input'));
+  const nameIn = document.querySelector<HTMLInputElement>('[data-name]')!;
+  const barName = document.querySelector<HTMLElement>('[data-barname]')!;
+
+  // which tools are on the disc: remembered; "Use with other tools" adds its tool; nothing yet = Tank size.
+  // Tools that are still coming cannot be chosen.
+  const usable = order.filter((id) => READY.includes(id));
+  st.chosen = st.chosen.filter((id) => usable.includes(id));
+  const withTool = new URLSearchParams(location.search).get('with');
+  if (withTool && usable.includes(withTool) && !st.chosen.includes(withTool)) st.chosen.push(withTool);
+  if (!st.chosen.length && usable.length) st.chosen = [usable.includes('size') ? 'size' : usable[0]];
+  st.chosen = order.filter((id) => st.chosen.includes(id));            // keep the Tools order
+  if (withTool) st.cur = Math.max(0, st.chosen.indexOf(withTool));
+  st.cur = Math.min(Math.max(0, st.cur || 0), Math.max(0, st.chosen.length - 1));
+  boxes.forEach((b) => (b.checked = st.chosen.includes(b.value)));
+  if (withTool) history.replaceState(null, '', location.pathname);
+  let angle = st.cur * (360 / (st.chosen.length || 1));
+
+  const R = () => (view.clientWidth < 420 ? 160 : 230);
+  function place() {
+    const n = st.chosen.length || 1, step = 360 / n;
+    ring.style.transform = `translateZ(${-R()}px) rotateX(-14deg) rotateY(${-angle}deg)`;
+    ring.querySelectorAll<HTMLElement>('.dz-dos').forEach((d, i) => {
+      const rel = ((i * step - angle) % 360 + 540) % 360 - 180;
+      d.style.transform = `rotateY(${i * step}deg) translateZ(${R()}px) rotateY(${-rel * 0.6}deg)`;
+      d.style.opacity = i === st.cur ? '1' : String(Math.min(.72, Math.max(.5, Math.cos((rel * Math.PI) / 180) * .3 + .45)));   // the others are paler
+      d.classList.toggle('on', i === st.cur);
+    });
+    const size = R() * 2 + 180;
+    plate.style.cssText = `width:${size}px;height:${size}px;left:${-size / 2}px;top:${-size / 2}px;transform:rotateX(90deg)`;
+  }
+  function build() {
+    ring.querySelectorAll('.dz-dos').forEach((d) => d.remove());
+    st.chosen.forEach((id) => {
+      const d = document.createElement('div'); d.className = 'dz-dos';
+      // the same folder as on the Tools page: back cover with its tab, a sheet of paper, the front cover a little lower
+      d.innerHTML = `<span class="b"></span><span class="tab">Tool ${order.indexOf(id) + 1}</span><span class="p"></span><div class="f"><span class="pic">${pics[id] ?? ''}</span><span class="nm">${esc(names[id])}</span></div>`;
+      ring.appendChild(d);
+    });
+    document.querySelector('[data-count]')!.textContent = `(${st.chosen.length})`;
+    st.cur = Math.min(st.cur, Math.max(0, st.chosen.length - 1));
+    angle = st.cur * (360 / (st.chosen.length || 1));
+    ring.classList.add('nod'); place(); void ring.offsetWidth; ring.classList.remove('nod');
+    render();
+  }
+  function go(i: number) {
+    const n = st.chosen.length; if (!n) return;
+    const target = ((i % n) + n) % n;
+    let diff = (target - st.cur) % n; if (diff > n / 2) diff -= n; if (diff < -n / 2) diff += n;
+    angle += (diff * 360) / n; st.cur = target; save(st); place(); render();
+  }
+  // the open tool: its values and results, then its notes ("✎ Add a note" in the green strip)
+  function render() {
+    const id = st.chosen[st.cur];
+    if (!id) { panel.innerHTML = '<p>Choose at least one tool.</p>'; } else {
+      renderTool(panel, id, st, names[id], summary, false, { owners: st.chosen, names, strip: TOOLDEFS[id] ? '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' : '' });
+      panel.querySelectorAll<HTMLButtonElement>('[data-goto]').forEach((b) => b.addEventListener('click', () => go(st.chosen.indexOf(b.dataset.goto!))));
+      if (TOOLDEFS[id]) {
+        const notes = document.createElement('div'); notes.className = 'tn-list'; panel.appendChild(notes);
+        const drawNotes = () => renderCardNotes(notes, id, st, { float: floatingAllowed(), onChange: summary, onFloat: () => { floating.draw(); topRight(); } });
+        drawNotes();
+        panel.querySelector('[data-addnote]')!.addEventListener('click', () => { addNote(st, id); drawNotes(); notes.querySelector<HTMLInputElement>('.tn:last-child .tn-title')?.focus(); summary(); });
+      }
+    }
+    document.querySelectorAll<HTMLElement>('[data-tips-for]').forEach((t) => (t.hidden = t.dataset.tipsFor !== id));
+    document.querySelector('[data-tipfor]')!.textContent = id ? `For ${names[id]}` : '';
+    (document.querySelector('[data-tipnone]') as HTMLElement).hidden = !!id;
+    summary();
+  }
+  // Your project (the whiteboard): every tool with its short lines and its notes (each note opens and folds)
+  function summary() {
+    list.innerHTML = st.chosen.map((id, i) => {
+      const t = TOOLDEFS[id];
+      const rows = t ? t.summary(st.v, st.unit) : [['', 'Coming soon'] as [string, string]];
+      return `<div class="dz-s${i === st.cur ? ' on' : ''}"><button type="button" data-go="${i}">${esc(names[id])}</button>${rows.map(([a, b, main]) => `<p class="${main ? 'res' : ''}"><span>${esc(a)}</span><b>${esc(b)}</b></p>`).join('')}${boardNotesHtml(st, id)}</div>`;
+    }).join('') || '<p class="dz-empty">Choose your tools above the disc.</p>';
+    list.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => { go(+b.dataset.go!); document.querySelector('[data-sum]')!.classList.remove('open'); }));
+    wireBoardNotes(list, st, summary);
+  }
+  boxes.forEach((b) => b.addEventListener('change', () => {
+    const open = st.chosen[st.cur];
+    st.chosen = order.filter((id) => boxes.find((x) => x.value === id)?.checked);
+    st.cur = Math.max(0, st.chosen.indexOf(b.checked ? b.value : open));
+    save(st); build();
+  }));
+  document.querySelector('[data-prev]')!.addEventListener('click', () => go(st.cur - 1));
+  document.querySelector('[data-next]')!.addEventListener('click', () => go(st.cur + 1));
+  // keyboard: when the disc is selected, the left and right arrow keys turn it (no frame, no hint)
+  view.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); go(st.cur - 1); } if (e.key === 'ArrowRight') { e.preventDefault(); go(st.cur + 1); } });
+  document.querySelector('[data-sumbar]')!.addEventListener('click', (e) => { const s = document.querySelector('[data-sum]')!; s.classList.toggle('open'); (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(s.classList.contains('open'))); });
+  // hold the left mouse button (or a finger) on the disc and move left or right: the disc rolls along,
+  // the dossier that comes to the front opens on the way; letting go settles on it
+  let x0: number | null = null, a0 = 0;
+  view.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); view.focus({ preventScroll: true }); x0 = e.clientX; a0 = angle; view.classList.add('drag'); ring.classList.add('nod'); view.setPointerCapture(e.pointerId); });
+  view.addEventListener('pointermove', (e) => {
+    if (x0 === null) return;
+    angle = a0 - (e.clientX - x0) * 0.5;
+    const n = st.chosen.length || 1; st.cur = ((Math.round(angle / (360 / n)) % n) + n) % n;
+    place();
+  });
+  const end = () => { if (x0 === null) return; x0 = null; view.classList.remove('drag'); ring.classList.remove('nod'); const n = st.chosen.length || 1, step = 360 / n; const k = Math.round(angle / step); angle = k * step; st.cur = ((k % n) + n) % n; save(st); place(); render(); };
+  view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
+  addEventListener('resize', place);
+
+  // the project name replaces "Your project" on the whiteboard (and goes into the file name)
+  const showName = () => { nameIn.value = st.name; barName.textContent = st.name.trim() || 'Your project'; };
+  nameIn.addEventListener('input', () => { st.name = nameIn.value; barName.textContent = st.name.trim() || 'Your project'; save(st); });
+  showName();
+
+  // floating notes (computers): side stack above the Tips board, free stacks anywhere
+  const floating = setupFloating({ st, layer: document.querySelector('[data-layer]')!, side: document.querySelector('[data-side]')!, sideZone: document.querySelector('[data-sidezone]')!, tips: document.querySelector('.dz-right .tips')!, names, onChange: () => { summary(); topRight(); if (st.chosen[st.cur]) { const tl = panel.querySelector<HTMLElement>('.tn-list'); if (tl) renderCardNotes(tl, st.chosen[st.cur], st, { float: floatingAllowed(), onChange: summary, onFloat: () => { floating.draw(); topRight(); } }); } } });
+  // "Put all notes back" (top row, next to Tips; only while notes float) asks first
+  const top = document.querySelector<HTMLElement>('.tl-top')!;
+  const right = document.createElement('div'); right.className = 'tl-top-right';
+  const putSlot = document.createElement('div'); right.appendChild(putSlot); right.appendChild(top.querySelector('[data-tipswitch]')!); top.appendChild(right);
+  function topRight() {
+    if (!anyFloating(st) || !floatingAllowed()) { putSlot.innerHTML = ''; return; }
+    putSlot.innerHTML = '<button type="button" class="tl-putall">↩ Put all notes back</button>';
+    putSlot.querySelector('button')!.addEventListener('click', () => {
+      putSlot.innerHTML = '<span class="tl-putall-ask">Put all notes back on their cards? <button type="button" class="y">Yes</button><button type="button" class="n">No</button></span>';
+      putSlot.querySelector('.y')!.addEventListener('click', () => { st.float = { side: [], groups: [] }; save(st); floating.draw(); topRight(); render(); });
+      putSlot.querySelector('.n')!.addEventListener('click', topRight);
+    });
+  }
+
+  // Start again: asks first, then clears everything (values, notes, tools, name)
+  const again = document.querySelector<HTMLElement>('[data-again]')!;
+  const againBtn = () => {
+    again.innerHTML = '<button type="button" class="wb-again-btn">Start again</button>';
+    again.querySelector('button')!.addEventListener('click', () => {
+      again.innerHTML = '<div class="wb-ask"><b>Start again?</b>This clears all your values, notes and tools here. Download your project first if you want to keep it.<div class="row"><button type="button" class="yes">Yes, start again</button><button type="button" class="no">Keep it</button></div></div>';
+      again.querySelector('.yes')!.addEventListener('click', () => {
+        reset(st); st.chosen = usable.includes('size') ? ['size'] : usable.slice(0, 1); save(st);
+        boxes.forEach((b) => (b.checked = st.chosen.includes(b.value))); showName(); floating.draw(); topRight(); againBtn(); build();
+      });
+      again.querySelector('.no')!.addEventListener('click', againBtn);
+    });
+  };
+  againBtn();
+
+  document.querySelector('[data-print]')!.addEventListener('click', () => openPrint(st, names, st.chosen));
+  setupTop(st, () => { render(); floating.draw(); });
+  // Download / Upload: a file with tools in it puts those tools on the disc
+  setupFiles(st, names, () => st.chosen, (tools) => {
+    if (tools?.length) { st.chosen = order.filter((id) => tools.includes(id) && usable.includes(id)); st.cur = 0; boxes.forEach((b) => (b.checked = st.chosen.includes(b.value))); }
+    save(st); setupUnitsMark(); showName(); floating.draw(); topRight(); build();
+  });
+  function setupUnitsMark() { document.querySelectorAll<HTMLButtonElement>('[data-unit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === st.unit))); }
+  save(st); build(); floating.draw(); topRight();
+</script>

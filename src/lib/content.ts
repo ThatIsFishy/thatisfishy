@@ -69,9 +69,9 @@ export async function getPage(id: string) {
 }
 
 // Pages that have their own file in src/pages (they are not made by [page].astro).
-export const BUILT_IN = ['home', 'knowledge-center', 'fishy-stories', 'gallery', 'shops', 'contact', 'rating-system'];
+export const BUILT_IN = ['home', 'knowledge-center', 'fishy-stories', 'gallery', 'shops', 'contact', 'rating-system', 'tools'];
 // Addresses a new page may not take, because the site already uses them.
-export const RESERVED = ['admin', 'images', 'pagefind', '_astro', 'favicon', 'sitemap', 'robots', 'search', 'thanks', 'shop-finder'];
+export const RESERVED = ['admin', 'images', 'pagefind', '_astro', 'favicon', 'sitemap', 'robots', 'search', 'thanks', 'shop-finder', 'rss', 'rss.xml'];
 
 // Where each built-in page lives.
 const HREF: Record<string, string> = { home: '/', shops: '/shop-finder/' };

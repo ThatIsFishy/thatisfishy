@@ -312,5 +312,18 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
         years.textContent = now > start ? `${start} – ${now}` : String(start);
       }
     </script>
-  </body>
+      <script>
+      // Tool cards in articles and stories: remember this page, so the tool page can offer "← Back to: …"
+      // (src/components/ToolBack.astro). Coming back to this page forgets it again.
+      try {
+        const K = 'fishy-tool-back';
+        const d = JSON.parse(sessionStorage.getItem(K) || 'null');
+        if (d && d.href === location.pathname) sessionStorage.removeItem(K);
+        document.addEventListener('click', (e) => {
+          const a = (e.target as HTMLElement).closest?.('a.toolcard');
+          if (a) sessionStorage.setItem(K, JSON.stringify({ href: location.pathname, title: document.querySelector('main h1')?.textContent?.trim() || document.title }));
+        });
+      } catch {}
+    </script>
+</body>
 </html>

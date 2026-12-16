@@ -1,4 +1,4 @@
-// Markdown version: 3. When src/lib/remark-photos.mjs or remark-refs.mjs changes, raise this number: any change in
+// Markdown version: 4. When src/lib/remark-photos.mjs, remark-refs.mjs or remark-tools.mjs changes, raise this number: any change in
 // this file makes the build render every page again (otherwise a cached build can keep the old photo or note look).
 import { defineCollection } from 'astro:content';
 import { z } from 'astro/zod';
@@ -160,4 +160,25 @@ const notices = defineCollection({
   }),
 });
 
-export const collections = { labels, galleryLabels, guides, journal, shops, pages, gallery, notices };
+
+// Tools (/tools/): one entry per tool. The tool itself (its values and results) is code (src/lib/tools.ts);
+// the texts and the tips come from here. The file name is the tool's id and must not change.
+const TIP_COLOURS = ['none', 'yellow', 'green', 'orange', 'blue'] as const;
+const tools = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/tools' }),
+  schema: z.object({
+    title: z.string(),
+    line: optionalText,
+    intro: optionalText,
+    description: optionalText,
+    position: z.preprocess(blank, z.coerce.number().optional()),
+    tips: z.preprocess((v) => (v == null ? [] : v), z.array(z.object({
+      kind: z.preprocess(blank, z.enum(['note', 'article']).default('note')),
+      text: optionalText,
+      colour: z.preprocess(blank, z.enum(TIP_COLOURS).default('none')),
+      article: optionalText,
+    }))),
+  }),
+});
+
+export const collections = { labels, galleryLabels, guides, journal, shops, pages, gallery, notices, tools };

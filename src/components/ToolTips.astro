@@ -1,0 +1,26 @@
+---
+// Tools: the tips of one tool (written in the CMS under Tools → the tool → Tips).
+// Notes are sticky notes (colour from the CMS, neutral paper when none); articles are small cards
+// with their first label. An article that is missing or set to a notice is left out.
+import { getCollection } from 'astro:content';
+import { introHtml, getLabels, labelsOf, colorOf, noticeOf } from '../lib/content';
+interface Props { tips: { kind: 'note' | 'article'; text?: string; colour?: string; article?: string }[]; }
+const { tips } = Astro.props;
+const guides = await getCollection('guides');
+const labels = await getLabels();
+const items = await Promise.all(tips.map(async (t) => {
+  if (t.kind === 'article') {
+    const g = guides.find((x) => x.id === t.article);
+    if (!g || noticeOf(g.data)) return null;
+    const l = labelsOf(g, labels)[0];
+    return { kind: 'article' as const, href: `/knowledge-center/${g.id}/`, title: g.data.title, label: l?.data.name, color: l ? colorOf(l) : undefined };
+  }
+  const html = await introHtml(t.text);
+  return html ? { kind: 'note' as const, html, colour: t.colour && t.colour !== 'none' ? t.colour : undefined } : null;
+}));
+const shown = items.filter(Boolean);
+---
+{shown.length ? shown.map((t) => t!.kind === 'note'
+  ? <div class="tip-note" data-c={t!.colour} set:html={t!.html} />
+  : <a class="tip-art" href={t!.href} style={t!.color ? `--tc:${t!.color}` : undefined}>{t!.label && <small>{t!.label}</small>}<b>{t!.title}</b></a>)
+  : <p class="tip-none">No tips for this tool yet.</p>}

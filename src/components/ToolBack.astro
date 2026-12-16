@@ -1,0 +1,32 @@
+---
+// Tools: the floating "← Back to: <article or story>" at the bottom left of a tool page. It only shows when the
+// visitor came here through a tool card in an article or a story (see Base.astro). × closes it for good: it does
+// not come back on the other tool pages of this visit.
+---
+<div class="tool-back" data-toolback hidden>
+  <a href="/" data-toolback-link>← Back to: <b data-toolback-title></b></a>
+  <button type="button" aria-label="Close" data-toolback-close>×</button>
+</div>
+<style>
+  .tool-back { position: fixed; left: 1.1rem; bottom: 1.1rem; z-index: 40; display: flex; align-items: center; gap: .4rem; padding: .3rem .35rem .3rem .9rem; max-width: min(26rem, calc(100vw - 6rem));
+    background: var(--surface); border: 1.5px solid var(--water); border-radius: 999px; box-shadow: 0 3px 10px rgb(0 0 0 / .15); }
+  .tool-back[hidden] { display: none; }
+  .tool-back a { font: 500 .95rem/1.2 var(--head); color: var(--water); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool-back a:hover b { text-decoration: underline; }
+  .tool-back b { color: var(--ink); font-weight: 600; }
+  .tool-back button { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 0; background: var(--mint, #DDEFE4); color: var(--ink); font-size: 1.05rem; line-height: 1; cursor: pointer; }
+  @media print { .tool-back { display: none !important; } }
+</style>
+<script>
+  const KEY = 'fishy-tool-back';
+  try {
+    const d = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    const box = document.querySelector<HTMLElement>('[data-toolback]');
+    if (d && d.href && box) {
+      (box.querySelector('[data-toolback-link]') as HTMLAnchorElement).href = d.href;
+      box.querySelector('[data-toolback-title]')!.textContent = d.title || 'the page you came from';
+      box.hidden = false;
+      box.querySelector('[data-toolback-close]')!.addEventListener('click', () => { box.hidden = true; try { sessionStorage.removeItem(KEY); } catch {} });
+    }
+  } catch {}
+</script>

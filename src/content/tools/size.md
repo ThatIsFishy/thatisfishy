@@ -1,0 +1,14 @@
+---
+title: Tank size
+line: 'The volume of your tank from its length, width and height.'
+intro: ''
+description: ''
+position: 10
+tips:
+  - kind: note
+    text: 'Measure the inside of the glass, not the outside: the glass itself takes up some of the space.'
+    colour: none
+  - kind: note
+    text: 'You never fill a tank to the very top: the real amount of water is a bit less.'
+    colour: yellow
+---

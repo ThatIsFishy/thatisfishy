@@ -3,6 +3,7 @@ import sitemap from '@astrojs/sitemap';
 import { unified } from '@astrojs/markdown-remark';
 import remarkPhotos from './src/lib/remark-photos.mjs';
 import remarkRefs from './src/lib/remark-refs.mjs';
+import remarkTools from './src/lib/remark-tools.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,8 +45,9 @@ export default defineConfig({
   site: 'https://thatisfishy.com',
   trailingSlash: 'always',
   // Turns photo lines in articles into positioned figures (see src/lib/remark-photos.mjs),
-  // and source markers into numbers with the "Sources and useful links" box (see src/lib/remark-refs.mjs)
-  markdown: { processor: unified({ remarkPlugins: [remarkRefs, remarkPhotos] }) },
+  // and source markers into numbers with the "Sources and useful links" box (see src/lib/remark-refs.mjs),
+  // and {{tool:…}} lines into small tool cards (see src/lib/remark-tools.mjs)
+  markdown: { processor: unified({ remarkPlugins: [remarkRefs, remarkPhotos, remarkTools] }) },
   integrations: [
     shareCards,
     // If Shop Finder is switched off in src/consts.ts, leave it out of the sitemap too.

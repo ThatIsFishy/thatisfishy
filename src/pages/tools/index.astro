@@ -1,0 +1,85 @@
+---
+// Tools (/tools/): the page text comes from Pages → Tools in the CMS; the tools from the Tools section.
+// Under the heading: "Using one tool" (this page) or "Using multiple tools" (the disc, /tools/multiple/).
+// Every tool sits in a dossier with its drawing; a tool that is not built yet says "Coming soon".
+// While the page is set to a notice (Nothing here yet) in the CMS, only the notice card shows.
+import { getCollection } from 'astro:content';
+import WideBand from '../../components/WideBand.astro';
+import Base from '../../layouts/Base.astro';
+import EntryHead from '../../components/EntryHead.astro';
+import MainText from '../../components/MainText.astro';
+import { getPage, noticeOf, coverOf, headOf, isMainPage } from '../../lib/content';
+import { TOOL_ICONS } from '../../lib/tool-icons.mjs';
+import { READY } from '../../lib/tools';
+import CardWip from '../../components/CardWip.astro';
+import '../../styles/lab.css';
+
+const { data, Content, hasBody, body, headings } = await getPage('tools');
+const notice = noticeOf(data);
+const H = headOf(data, isMainPage(data));
+const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 999) - (b.data.position ?? 999) || a.data.title.localeCompare(b.data.title));
+---
+<Base title={data.title} description={data.description ?? data.intro} index={!notice} kind="Tools" image={coverOf(data)?.image}>
+  <div class="lab">
+    <WideBand data={data} />
+    <h1 data-ph={H.ph} data-tpos={H.tpos}>{data.title}</h1>
+    <EntryHead ph={H.ph} data={data} body={body} noticeMessage="I am building useful tools for your aquarium, like calculators and a maintenance list. The first ones will appear here soon." />
+    {!notice && (
+      <Fragment>
+        <nav class="lab-modes" aria-label="How to use the tools">
+          <a href="/tools/" aria-current="page">Using one tool</a>
+          <a href="/tools/multiple/">Using multiple tools</a>
+        </nav>
+        <div class="tl-grid">
+          {tools.map((t, i) => {
+            const ready = READY.includes(t.id);
+            const inner = (
+              <Fragment>
+                <span class="tl-back" aria-hidden="true"></span>
+                <span class="tl-tab">Tool {i + 1}</span>
+                <span class="tl-paper" aria-hidden="true"></span>
+                <span class="tl-front">
+                  <span class="tl-pic" set:html={TOOL_ICONS[t.id] ?? ''} />
+                  <span class="tl-label">
+                    <span class="tl-title">{t.data.title}</span>
+                    {t.data.line && <span class="tl-line">{t.data.line}</span>}
+                  </span>
+                  {!ready && <CardWip kind="coming" />}
+                </span>
+              </Fragment>
+            );
+            return ready ? <a class="tl-card" href={`/tools/${t.id}/`}>{inner}</a> : <div class="tl-card is-soon">{inner}</div>;
+          })}
+        </div>
+      </Fragment>
+    )}
+    <MainText hasBody={hasBody && !notice} headings={headings} title={data.title}><Content /></MainText>
+  </div>
+</Base>
+
+<style>
+  .lab-modes { margin-top: .4rem; }
+  /* four dossiers in a row, with a wider free edge on both sides (easier to read than five) */
+  .tl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem 1.4rem; max-width: 64rem; margin: 1.6rem auto 1rem; }
+  @media (max-width: 62rem) { .tl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 46rem) { .tl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* each tool sits in a DOSSIER seen from the front: the back cover with its tab ("Tool 1"),
+     a sheet of paper peeking out, and the front cover, folded in a little lower than the back.
+     The name and the short line sit on a white label on the front cover. */
+  .tl-card { position: relative; isolation: isolate; display: flex; flex-direction: column; padding-top: 42px; text-decoration: none; color: var(--ink); }
+  .tl-tab { position: absolute; top: 0; left: 14px; z-index: 2; padding: .22rem .7rem .3rem; font: 500 .72rem/1 var(--head); letter-spacing: .03em; color: var(--deep);
+    background: var(--back); border: 2px solid var(--water); border-bottom: 0; border-radius: 7px 11px 0 0; }
+  .tl-back { position: absolute; z-index: 0; top: 16px; left: 0; right: 0; bottom: 6px; background: var(--back); border: 2px solid var(--water); border-radius: 3px 8px 6px 6px; }
+  .tl-paper { position: absolute; z-index: 1; top: 25px; left: 12px; right: 20px; height: 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 2px; transform: rotate(-1.2deg); }
+  .tl-front { position: relative; z-index: 3; flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.1rem .9rem .9rem;
+    background: var(--mint); border: 2px solid var(--water); border-radius: 10px 10px 6px 6px; box-shadow: 0 -3px 6px rgb(0 0 0 / .06); }
+  .lab { --back: color-mix(in srgb, var(--leaf) 50%, var(--mint)); }
+  a.tl-card:hover .tl-front, a.tl-card:hover .tl-back, a.tl-card:hover .tl-tab { border-color: var(--deep); }
+  .tl-pic { width: 76px; height: 76px; color: var(--water); margin: .1rem 0 .8rem; }
+  .tl-pic :global(svg) { width: 100%; height: 100%; }
+  .tl-label { align-self: stretch; flex: 1; display: flex; flex-direction: column; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .6rem .7rem .7rem; }
+  .tl-title { font: 600 1.15rem/1.2 var(--head); }
+  .tl-line { font-size: .92rem; color: var(--muted); margin-top: .35rem; line-height: 1.4; }
+  /* Coming soon: the builder shrimp under a thin line, like on the other cards */
+  .tl-front :global(.card-wip) { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .8rem 0 0; padding-top: .55rem; border-top: 1px solid color-mix(in srgb, var(--water) 35%, transparent); font: 400 .85rem var(--body); color: var(--muted); }
+</style>

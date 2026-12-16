@@ -1,0 +1,15 @@
+---
+// Tools: the row under the line with a bubble, the same on a tool page and on the disc page:
+// Metric / Imperial on the left, the Tips switch on the right (the gourami swims right = tips open,
+// left = tips closed). The script that makes them work is in ToolTopScript (src/lib/tool-top.ts).
+---
+<div class="tl-top">
+  <div class="units" role="group" aria-label="Units">
+    <button type="button" data-unit="m" aria-pressed="true">Metric</button>
+    <button type="button" data-unit="i" aria-pressed="false">Imperial</button>
+  </div>
+  <button class="gswitch init" type="button" aria-pressed="true" data-tipswitch>
+    <span>Tips</span>
+    <span class="gs-track"><img class="gs-fish" src="/images/gourami-piece.svg" alt="" width="34" height="25" /></span>
+  </button>
+</div>

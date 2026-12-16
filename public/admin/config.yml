@@ -65,7 +65,7 @@ collections:
         hint: "Pick one or more labels, or none (then the article only shows under All). You can also add a new label here with Add Label."
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble and hides the Main text on the page (you can still edit it). None shows the Main text. For a text that is only partly ready, use Insert > Coming soon in the Main text instead." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The article. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref, tool-card], hint: "The article. Use Insert for Photo, Section break, Coming soon, Source and Tool." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -131,7 +131,7 @@ collections:
           - { label: Photo main text, name: body, widget: markdown, required: false, buttons: [bold, italic, link, bulleted-list, numbered-list], editor_components: [], hint: "Optional. Shown in the big photo view, under the line with a bubble." }
       - { label: Notice, name: notice, widget: select, default: none, options: [{ label: "None", value: none }, { label: "Nothing here yet", value: empty }], hint: "Nothing here yet shows a card (with the curtain) under the line with a bubble and hides the Main text on the page (you can still edit it). None shows the Main text. For a text that is only partly ready, use Insert > Coming soon in the Main text instead." }
       - { label: Notice message, name: comingSoonMessage, widget: text, required: false, hint: "Optional. The sentence inside the notice card. Leave empty for the standard sentence." }
-      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref], hint: "The story. Use Insert for Photo, Section break, Coming soon and Source." }
+      - { label: Main text, name: body, widget: markdown, buttons: [bold, italic, strikethrough, code, link, heading-two, heading-three, heading-four, quote, bulleted-list, numbered-list], required: false, editor_components: [photo, section-break, notice-coming, side-note, source-ref, tool-card], hint: "The story. Use Insert for Photo, Section break, Coming soon, Source and Tool." }
       - label: Sources and useful links
         name: references
         widget: list
@@ -397,6 +397,36 @@ collections:
           - { label: Title, name: title, widget: string, required: false, hint: "Empty: This page swam away" }
           - { label: Message, name: message, widget: markdown, required: false, buttons: [bold, italic, link], editor_components: [], hint: "The text under the title. Empty: a standard sentence." }
           - { label: Heading above the cards, name: cardsHeading, widget: string, required: false, hint: "Above the three random articles, stories or photos. Empty: While you wait, have a look at" }
+
+  - name: tools
+    label: Tools
+    label_singular: Tool
+    description: "The tools on the Tools page. Each tool has its texts and its tips here. The tools themselves (the values and results) are built in code, so tools cannot be added or deleted here. The page text above the tools is under Pages → Tools."
+    folder: src/content/tools
+    extension: md
+    format: yaml-frontmatter
+    create: false
+    delete: false
+    summary: "{{position}} · {{title}}"
+    sortable_fields: [position, title]
+    fields:
+      - { label: Name, name: title, widget: string, hint: "Shown on the dossier, on the tool page and in Your project." }
+      - { label: Short line, name: line, widget: string, required: false, hint: "One short sentence under the name on the Tools page." }
+      - { label: Introduction text, name: intro, widget: markdown, required: false, buttons: [bold, italic, link], editor_components: [], hint: "Optional. Shown under the name on the tool's own page. Empty: the short line." }
+      - { label: Short description (for search engines), name: description, widget: text, required: false, hint: "Optional. The grey text Google shows. Empty: the short line." }
+      - { label: Position, name: position, widget: number, value_type: int, required: false, hint: "The order on the Tools page and on the disc: smaller numbers come first (10, 20, 30… leaves room in between)." }
+      - label: Tips
+        name: tips
+        widget: list
+        required: false
+        collapsed: true
+        summary: "{{fields.kind}}: {{fields.text}}{{fields.article}}"
+        hint: "Shown in the Tips column next to the tool (its own page and the disc). Drag to change the order."
+        fields:
+          - { label: Kind, name: kind, widget: select, default: note, options: [{ label: "Note (a sticky note)", value: note }, { label: "Article (a link to a Knowledge Center article)", value: article }] }
+          - { label: "Text (notes)", name: text, widget: markdown, required: false, buttons: [bold, italic, link], editor_components: [], hint: "For a Note: the text on the sticky note." }
+          - { label: "Colour (notes)", name: colour, widget: select, required: false, default: none, options: [{ label: "None (neutral paper)", value: none }, { label: "Yellow", value: yellow }, { label: "Green", value: green }, { label: "Orange", value: orange }, { label: "Blue", value: blue }], hint: "For a Note: the colour of the sticky note." }
+          - { label: "Article (articles)", name: article, widget: relation, collection: guides, search_fields: [title], value_field: "{{slug}}", display_fields: [title], required: false, hint: "For an Article: pick the article. It shows with its first label and its title." }
 
   - name: pages
     label: Pages
