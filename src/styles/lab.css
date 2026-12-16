@@ -234,3 +234,5 @@ html.ps-open { overflow: hidden; }
   html.ps-open .ps-sheet { box-shadow: none; padding: 0; }
   html.ps-open .ps-inner { width: auto; }
 }
+/* a SAMPLE tool (example formulas for testing) */
+.lab .tl-sample { margin: 0 0 1rem; padding: .45rem .7rem; font: 500 .85rem/1.3 var(--head); color: #8A5A12; background: #FFF1D6; border: 1px dashed #E0A21B; border-radius: 6px; }

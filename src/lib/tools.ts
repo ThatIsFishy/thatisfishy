@@ -6,7 +6,7 @@
 // - Each tool lists its inputs and results here. A tool that is not listed in TOOLDEFS shows "Coming soon".
 //   The final formulas follow the owner's spreadsheet (fish.ods); every tool is checked before it is added.
 
-export type Kind = 'len' | 'thick' | 'temp' | 'vol' | 'mass' | 'conc' | 'pow' | 'pct' | 'num';
+export type Kind = 'len' | 'thick' | 'temp' | 'vol' | 'mass' | 'conc' | 'pow' | 'pct' | 'flow' | 'num';
 export type Unit = 'm' | 'i';
 type UnitDef = { m: string; i: string; to: (v: number) => number; from: (v: number) => number; dm: number; di: number };
 export const UNITS: Record<Kind, UnitDef> = {
@@ -18,17 +18,20 @@ export const UNITS: Record<Kind, UnitDef> = {
   conc:  { m: 'mg/l', i: 'ppm', to: (v) => v, from: (v) => v, dm: 1, di: 1 },
   pow:   { m: 'W', i: 'W', to: (v) => v, from: (v) => v, dm: 0, di: 0 },
   pct:   { m: '%', i: '%', to: (v) => v, from: (v) => v, dm: 0, di: 0 },
+  flow:  { m: 'L/h', i: 'gal/h', to: (v) => v / 3.78541, from: (v) => v * 3.78541, dm: 0, di: 0 },
   num:   { m: '', i: '', to: (v) => v, from: (v) => v, dm: 1, di: 1 },
 };
 
 // from: the tool that owns this value (e.g. 'size' for the tank size). When that tool is on the disc too,
 // the value is shown read-only here with "from <tool>" and is changed in its own tool.
 type Input = { k: string; label: string; kind: Kind; from?: string };
-type Result = { label: string; value: number | null; kind: Kind };
+// unit: an own word after the number (for 'num' results, e.g. "times per hour"); d: decimals for 'num'
+type Result = { label: string; value: number | null; kind: Kind; unit?: string; d?: number };
 export type ToolDef = {
   inputs: Input[];
   results: (v: Values) => Result[];
   summary: (v: Values, u: Unit) => [string, string, boolean?][]; // the short lines in "Your project": label, value, main result?
+  sample?: boolean;   // a SAMPLE for testing: example formulas, not final (shows a note)
 };
 export type Values = Record<string, number | undefined>;
 
@@ -49,8 +52,64 @@ export const TOOLDEFS: Record<string, ToolDef> = {
       ['Volume', fmt('vol', volume(v), u), true],
     ],
   },
+  ...SAMPLES(),
 };
 export const READY = Object.keys(TOOLDEFS);
+export const SAMPLE_IDS = READY.filter((id) => TOOLDEFS[id].sample);
+
+// ----- SAMPLE tools (16 Dec, for testing the frame): EXAMPLE formulas, NOT final. Each one is checked against
+// the owner's spreadsheet and a source before it becomes a real tool (then "sample" is removed). -----
+function SAMPLES(): Record<string, ToolDef> {
+  const size: Input[] = [
+    { k: 'L', label: 'Length', kind: 'len', from: 'size' },
+    { k: 'W', label: 'Width', kind: 'len', from: 'size' },
+    { k: 'H', label: 'Height', kind: 'len', from: 'size' },
+  ];
+  const r = (label: string, value: number | null, kind: Kind, unit?: string, d?: number): Result => ({ label, value, kind, unit, d });
+  const ok = (x: number | null | undefined) => (typeof x === 'number' && isFinite(x) ? x : null);
+  const subL = (v: Values) => (has(v.L, v.W, v.subD) ? (v.L! * v.W! * v.subD!) / 1000 : null);
+  const glassKg = (v: Values) => (has(v.L, v.W, v.H, v.glass) ? ((2 * v.L! * v.H! + 2 * v.W! * v.H! + v.L! * v.W!) * (v.glass! / 10) * 2.5) / 1000 : null);
+  const HEATERS = [25, 50, 75, 100, 150, 200, 300];
+  const heatW = (v: Values) => { const L = volume(v); return L != null && typeof v.room === 'number' && typeof v.temp === 'number' ? Math.max(0, (L * (v.temp - v.room)) / 5) : null; };
+  const pct = (v: Values) => (has(v.no3, v.no3t) ? Math.max(0, Math.min(100, (1 - v.no3t! / v.no3!) * 100)) : null);
+  const kwh = (v: Values) => {
+    const e = (w?: number, h?: number) => (typeof w === 'number' && typeof h === 'number' ? (w * h * 30.4) / 1000 : 0);
+    const t = e(v.wLight, v.hLight) + e(v.wHeat, v.hHeat) + e(v.wFilter, 24);
+    return t > 0 ? t : null;
+  };
+  return {
+    substrate: { sample: true, inputs: [size[0], size[1], { k: 'subD', label: 'Depth', kind: 'len' }],
+      results: (v) => [r('Substrate', subL(v), 'vol'), r('About (aqua soil, ~1 kg/L)', subL(v), 'mass')],
+      summary: (v, u) => [['Depth', fmt('len', v.subD, u)], ['Substrate', fmt('vol', subL(v), u), true]] },
+    'water-change': { sample: true, inputs: [...size, { k: 'no3', label: 'Nitrate now', kind: 'conc' }, { k: 'no3t', label: 'Nitrate target', kind: 'conc' }],
+      results: (v) => { const p = pct(v), L = volume(v); return [r('Change', p, 'pct'), r('That is', p != null && L != null ? (L * p) / 100 : null, 'vol')]; },
+      summary: (v, u) => { const p = pct(v), L = volume(v); return [['Nitrate', has(v.no3, v.no3t) ? `${num(v.no3!)} → ${num(v.no3t!)} mg/l` : '–'], ['Change', fmt('vol', p != null && L != null ? (L * p) / 100 : null, u), true]]; } },
+    weight: { sample: true, inputs: [...size, { k: 'glass', label: 'Glass thickness', kind: 'thick' }, { k: 'subD', label: 'Substrate depth', kind: 'len', from: 'substrate' }],
+      results: (v) => { const w = volume(v), g = glassKg(v), s = subL(v) ?? 0; return [r('Water', w, 'mass'), r('Glass', g, 'mass'), r('Substrate', subL(v), 'mass'), r('Total', w != null && g != null ? w + g + s : null, 'mass')]; },
+      summary: (v, u) => { const w = volume(v), g = glassKg(v); return [['Glass', fmt('thick', v.glass, u)], ['Total weight', fmt('mass', w != null && g != null ? w + g + (subL(v) ?? 0) : null, u), true]]; } },
+    heater: { sample: true, inputs: [...size, { k: 'room', label: 'Room temperature (coldest)', kind: 'temp' }, { k: 'temp', label: 'Tank temperature', kind: 'temp' }],
+      results: (v) => { const w = heatW(v); return [r('Needed', w, 'pow'), r('Heater to buy', w == null ? null : HEATERS.find((x) => x >= w) ?? 300, 'pow')]; },
+      summary: (v, u) => { const w = heatW(v); return [['Room / tank', typeof v.room === 'number' && typeof v.temp === 'number' ? `${num(show('temp', v.room, u))} / ${fmt('temp', v.temp, u)}` : '–'], ['Heater', w == null ? '–' : `${HEATERS.find((x) => x >= w) ?? 300} W`, true]]; } },
+    filter: { sample: true, inputs: [...size, { k: 'flow', label: 'Filter flow (from the box)', kind: 'flow' }],
+      results: (v) => { const L = volume(v); const t = L && v.flow ? v.flow / L : null; return [r('Turns the water over', t, 'num', 'times per hour'), r('Advice (planted tank)', L ? L * 5 : null, 'flow')]; },
+      summary: (v, u) => { const L = volume(v); const t = L && v.flow ? v.flow / L : null; return [['Flow', fmt('flow', v.flow, u)], ['Turnover', t == null ? '–' : `${num(Math.round(t * 10) / 10)} × per hour`, true]]; } },
+    units: { sample: true, inputs: [{ k: 'dh', label: 'Hardness (°dH: GH or KH)', kind: 'num' }],
+      results: (v) => [r('In ppm (mg/l CaCO₃)', has(v.dh) ? v.dh! * 17.848 : null, 'num', 'ppm', 0), r('In mmol/l', has(v.dh) ? v.dh! * 0.1783 : null, 'num', 'mmol/l', 2)],
+      summary: (v) => [['Hardness', has(v.dh) ? `${num(v.dh!)} °dH` : '–'], ['In ppm', has(v.dh) ? `${num(Math.round(v.dh! * 17.848))} ppm` : '–', true]] },
+    co2: { sample: true, inputs: [{ k: 'ph', label: 'pH', kind: 'num' }, { k: 'kh', label: 'KH (°dH)', kind: 'num' }],
+      results: (v) => { const c = has(v.ph, v.kh) ? 3 * v.kh! * 10 ** (7 - v.ph!) : null; return [r('CO2 (estimate)', ok(c), 'num', 'mg/l', 0), r('Aim for planted tanks', 25, 'num', 'mg/l (about 20 to 30)', 0)]; },
+      summary: (v) => { const c = has(v.ph, v.kh) ? 3 * v.kh! * 10 ** (7 - v.ph!) : null; return [['pH / KH', has(v.ph, v.kh) ? `${num(v.ph!)} / ${num(v.kh!)}` : '–'], ['CO2', c == null ? '–' : `${num(Math.round(c))} mg/l`, true]]; } },
+    electricity: { sample: true, inputs: [
+        { k: 'wLight', label: 'Light (watts)', kind: 'num' }, { k: 'hLight', label: 'Light hours per day', kind: 'num' },
+        { k: 'wHeat', label: 'Heater (watts)', kind: 'num' }, { k: 'hHeat', label: 'Heater hours per day (about)', kind: 'num' },
+        { k: 'wFilter', label: 'Filter (watts, all day)', kind: 'num' }, { k: 'price', label: 'Price per kWh (your currency)', kind: 'num' }],
+      results: (v) => { const k = kwh(v); return [r('Energy per month', k, 'num', 'kWh', 1), r('Cost per month', k != null && has(v.price) ? k * v.price! : null, 'num', '(your currency)', 2)]; },
+      summary: (v) => { const k = kwh(v); return [['Per month', k == null ? '–' : `${num(Math.round(k * 10) / 10)} kWh`], ['Cost', k != null && has(v.price) ? num(Math.round(k * v.price! * 100) / 100) : '–', true]]; } },
+    fertiliser: { sample: true, inputs: [...size, { k: 'addNo3', label: 'Nitrate to add per dose', kind: 'conc' }],
+      results: (v) => { const L = volume(v); const g = L != null && has(v.addNo3) ? (v.addNo3! * L) / 1000 / 0.613 : null; return [r('KNO₃ (potassium nitrate)', g, 'num', 'g per dose', 2)]; },
+      summary: (v) => { const L = volume(v); const g = L != null && has(v.addNo3) ? (v.addNo3! * L) / 1000 / 0.613 : null; return [['Nitrate per dose', has(v.addNo3) ? `${num(v.addNo3!)} mg/l` : '–'], ['KNO₃', g == null ? '–' : `${num(Math.round(g * 100) / 100)} g`, true]]; } },
+  };
+}
 
 // ----- remembering (the visitor's own browser) -----
 // A visitor's note on a tool: own title, text, open/folded on the card and on the whiteboard.
@@ -111,7 +170,9 @@ export function renderTool(box: HTMLElement, id: string, st: Store, name: string
   const t = TOOLDEFS[id];
   if (!t) { box.innerHTML = `${numbered ? '' : `<h2 class="tl-name">${esc(name)}</h2>`}<p class="tl-soon-text">This tool is coming soon.</p>`; return; }
   // (a tool that is coming soon cannot be chosen any more, see "Choose your tools"; this only shows for old saved projects)
-  const results = () => t.results(st.v).map((r) => `<p><span>${esc(r.label)}</span><b>${fmt(r.kind, r.value, st.unit)}</b></p>`).join('');
+  const show1 = (r: Result) => r.value == null || !isFinite(r.value) ? '–' : r.unit != null ? `${num(Math.round(r.value * 10 ** (r.d ?? 1)) / 10 ** (r.d ?? 1))}\u00A0${r.unit}` : fmt(r.kind, r.value, st.unit);
+  const results = () => t.results(st.v).map((r) => `<p><span>${esc(r.label)}</span><b>${esc(show1(r))}</b></p>`).join('');
+  const sampleNote = t.sample ? '<p class="tl-sample">Sample for testing: example formulas, not final.</p>' : '';
   const inputs = t.inputs.map((i) => {
     const u = UNITS[i.kind][st.unit];
     const val = st.v[i.k];
@@ -122,8 +183,8 @@ export function renderTool(box: HTMLElement, id: string, st: Store, name: string
       : `<div><label for="in-${i.k}">${esc(i.label)}${u ? ` (${u})` : ''}</label><input id="in-${i.k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${i.k}" data-kind="${i.kind}" ${v}></div>`;
   }).join('');
   box.innerHTML = numbered
-    ? `<h2 class="lab-h"><b>1.</b> Your values</h2><div class="icard tl-box"><div class="tl-in">${inputs}</div></div><h2 class="lab-h"><b>2.</b> Results</h2><div class="icard tl-box tl-out" data-out>${results()}</div>`
-    : `<h2 class="tl-name">${esc(name)}${ctx.strip ?? ''}</h2><div class="tl-in">${inputs}</div><div class="tl-out" data-out>${results()}</div>`;
+    ? `${sampleNote}<h2 class="lab-h"><b>1.</b> Your values</h2><div class="icard tl-box"><div class="tl-in">${inputs}</div></div><h2 class="lab-h"><b>2.</b> Results</h2><div class="icard tl-box tl-out" data-out>${results()}</div>`
+    : `<h2 class="tl-name">${esc(name)}${ctx.strip ?? ''}</h2>${sampleNote}<div class="tl-in">${inputs}</div><div class="tl-out" data-out>${results()}</div>`;
   box.querySelectorAll<HTMLInputElement>('[data-k]').forEach((inp) => inp.addEventListener('input', () => {
     const kind = inp.dataset.kind as Kind;
     const n = parseNum(inp.value);

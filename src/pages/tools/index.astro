@@ -10,7 +10,7 @@ import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
 import { getPage, noticeOf, coverOf, headOf, isMainPage } from '../../lib/content';
 import { TOOL_ICONS } from '../../lib/tool-icons.mjs';
-import { READY } from '../../lib/tools';
+import { READY, SAMPLE_IDS } from '../../lib/tools';
 import CardWip from '../../components/CardWip.astro';
 import '../../styles/lab.css';
 
@@ -45,6 +45,7 @@ const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 
                     {t.data.line && <span class="tl-line">{t.data.line}</span>}
                   </span>
                   {!ready && <CardWip kind="coming" />}
+                  {SAMPLE_IDS.includes(t.id) && <span class="tl-samplemark">Sample for testing</span>}
                 </span>
               </Fragment>
             );
@@ -80,6 +81,7 @@ const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 
   .tl-label { align-self: stretch; flex: 1; display: flex; flex-direction: column; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .6rem .7rem .7rem; }
   .tl-title { font: 600 1.15rem/1.2 var(--head); }
   .tl-line { font-size: .92rem; color: var(--muted); margin-top: .35rem; line-height: 1.4; }
+  .tl-samplemark { align-self: stretch; margin: .8rem 0 0; padding-top: .5rem; border-top: 1px solid color-mix(in srgb, var(--water) 35%, transparent); font: 500 .8rem/1 var(--head); color: #8A5A12; }
   /* Coming soon: the builder shrimp under a thin line, like on the other cards */
   .tl-front :global(.card-wip) { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .8rem 0 0; padding-top: .55rem; border-top: 1px solid color-mix(in srgb, var(--water) 35%, transparent); font: 400 .85rem var(--body); color: var(--muted); }
 </style>
