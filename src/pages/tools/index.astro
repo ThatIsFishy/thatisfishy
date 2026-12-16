@@ -71,11 +71,17 @@ const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 
   .tl-tab { position: absolute; top: 0; left: 14px; z-index: 2; padding: .22rem .7rem .3rem; font: 500 .72rem/1 var(--head); letter-spacing: .03em; color: var(--deep);
     background: var(--back); border: 2px solid var(--water); border-bottom: 0; border-radius: 7px 11px 0 0; }
   .tl-back { position: absolute; z-index: 0; top: 16px; left: 0; right: 0; bottom: 6px; background: var(--back); border: 2px solid var(--water); border-radius: 3px 8px 6px 6px; }
-  .tl-paper { position: absolute; z-index: 1; top: 25px; left: 12px; right: 20px; height: 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 2px; transform: rotate(-1.2deg); }
+  .tl-paper { position: absolute; z-index: 1; top: 25px; left: 12px; right: 20px; bottom: 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 2px; transform: rotate(-1.2deg); }
   .tl-front { position: relative; z-index: 3; flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.1rem .9rem .9rem;
     background: var(--mint); border: 2px solid var(--water); border-radius: 10px 10px 6px 6px; box-shadow: 0 -3px 6px rgb(0 0 0 / .06); }
   .lab { --back: color-mix(in srgb, var(--leaf) 50%, var(--mint)); }
   a.tl-card:hover .tl-front, a.tl-card:hover .tl-back, a.tl-card:hover .tl-tab { border-color: var(--deep); }
+  /* hover (his choice, 16 Dec): the front cover opens a little (hinged at the bottom) and the paper slides to the side */
+  .tl-front { transform-origin: 50% 100%; transition: transform .25s ease; }
+  .tl-paper { transition: transform .25s ease; }
+  a.tl-card:hover .tl-front, a.tl-card:focus-visible .tl-front { transform: perspective(700px) rotateX(12deg); }
+  a.tl-card:hover .tl-paper, a.tl-card:focus-visible .tl-paper { transform: translate(16px, -9px) rotate(2deg); }
+  @media (prefers-reduced-motion: reduce) { .tl-front, .tl-paper { transition: none; } }
   .tl-pic { width: 76px; height: 76px; color: var(--water); margin: .1rem 0 .8rem; }
   .tl-pic :global(svg) { width: 100%; height: 100%; }
   .tl-label { align-self: stretch; flex: 1; display: flex; flex-direction: column; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .6rem .7rem .7rem; }
