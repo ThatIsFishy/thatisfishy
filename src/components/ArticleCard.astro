@@ -4,8 +4,8 @@ import { labelsOf, colorOf, noticeOf, coverOf, hasTextNotice, plainText } from '
 import CardPhoto from './CardPhoto.astro';
 import CardWip from './CardWip.astro';
 
-interface Props { guide: Guide; labels: Label[]; }
-const { guide, labels } = Astro.props;
+interface Props { guide: Guide; labels: Label[]; noIntro?: boolean; }   // noIntro: without the introduction (the Tips next to a tool)
+const { guide, labels, noIntro = false } = Astro.props;
 const own = labelsOf(guide, labels);
 const notice = noticeOf(guide.data);
 const cover = coverOf(guide.data);
@@ -16,7 +16,7 @@ const inProgress = !notice && hasTextNotice(guide.body);
     {own.map((l) => <span class="tag" data-c="" style={`--tc:${colorOf(l)}`}>{l.data.name}</span>)}
   </div>
   <h3>{guide.data.title}</h3>
-  <p>{plainText(guide.data.intro ?? guide.data.description)}</p>
+  {!noIntro && <p>{plainText(guide.data.intro ?? guide.data.description)}</p>}
   {cover && <CardPhoto cover={cover} />}
   {/* A page set to Coming soon or Nothing here yet: the card always says "Nothing here yet…". */}
   {notice ? <CardWip kind="empty" /> : inProgress && <CardWip />}

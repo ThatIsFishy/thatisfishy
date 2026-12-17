@@ -420,13 +420,28 @@ collections:
         widget: list
         required: false
         collapsed: true
-        summary: "{{fields.kind}}: {{fields.text}}{{fields.article}}"
-        hint: "Shown in the Tips column next to the tool (its own page and the disc). Drag to change the order."
-        fields:
-          - { label: Kind, name: kind, widget: select, default: note, options: [{ label: "Note (a sticky note)", value: note }, { label: "Article (a link to a Knowledge Center article)", value: article }] }
-          - { label: "Text (notes)", name: text, widget: markdown, required: false, buttons: [bold, italic, link], editor_components: [], hint: "For a Note: the text on the sticky note." }
-          - { label: "Colour (notes)", name: colour, widget: select, required: false, default: none, options: [{ label: "None (neutral paper)", value: none }, { label: "Yellow", value: yellow }, { label: "Green", value: green }, { label: "Orange", value: orange }, { label: "Blue", value: blue }], hint: "For a Note: the colour of the sticky note." }
-          - { label: "Article (articles)", name: article, widget: relation, collection: guides, search_fields: [title], value_field: "{{slug}}", display_fields: [title], required: false, hint: "For an Article: pick the article. It shows with its first label and its title." }
+        typeKey: kind
+        hint: "Shown in the Tips column next to the tool (its own page and the disc). Add Tips: first choose the kind (Note, Article or Story). Drag to change the order."
+        types:
+          - label: Note
+            name: note
+            widget: object
+            summary: "Note: {{fields.text}}"
+            fields:
+              - { label: Text, name: text, widget: markdown, buttons: [bold, italic, link], editor_components: [], hint: "The text on the sticky note." }
+              - { label: Colour, name: colour, widget: select, default: none, options: [{ label: "None: neutral paper", value: none }, { label: "Yellow: tip or remark", value: yellow }, { label: "Green: good to know", value: green }, { label: "Orange: warning", value: orange }, { label: "Blue: information", value: blue }], hint: "The same colours as the side notes in articles and stories." }
+          - label: Article
+            name: article
+            widget: object
+            summary: "Article: {{fields.article}}"
+            fields:
+              - { label: Article, name: article, widget: relation, collection: guides, search_fields: [title], value_field: "{{slug}}", display_fields: [title], hint: "Pick an article from the Knowledge Center. It shows as its own card with its photo, title and labels." }
+          - label: Story
+            name: story
+            widget: object
+            summary: "Story: {{fields.story}}"
+            fields:
+              - { label: Story, name: story, widget: relation, collection: journal, search_fields: [title], value_field: "{{slug}}", display_fields: [title], hint: "Pick a story from Fishy Stories. It shows as its card from the river, with its photo, date and title." }
 
   - name: pages
     label: Pages

@@ -75,10 +75,25 @@
 .lab .tip-note[data-c="green"] { --nb: #CFEBDD; }
 .lab .tip-note[data-c="orange"] { --nb: #FBD5C8; }
 .lab .tip-note[data-c="blue"] { --nb: #D2E5F3; }
-.lab .tip-art { display: block; text-decoration: none; color: var(--ink); border: 1px solid var(--line); border-top: 3px solid var(--tc, var(--line)); border-radius: 8px; padding: .6rem .8rem; margin: 0 0 1rem; background: var(--surface); }
-.lab .tip-art small { display: inline-block; font: 500 .75rem/1 var(--head); color: var(--muted); margin-bottom: .3rem; }
-.lab .tip-art b { display: block; font: 600 .98rem/1.25 var(--head); }
-.lab .tip-art:hover b { color: var(--water); }
+/* Tips (17 Dec, his design): an ARTICLE shows its own card (as on the Home page) without the introduction, the photo smaller */
+.lab .tip-card { margin: 0 0 1.1rem; }
+.lab .tip-card .card { display: flex; flex-direction: column; padding: .8rem .9rem; text-decoration: none; color: var(--ink); }
+.lab .tip-card .card h3 { font-size: 1.02rem; margin: .2rem 0 0; }
+.lab .tip-card .card-pw { padding-top: .6rem; }
+.lab .tip-card .card-photo { aspect-ratio: 16 / 9; }
+/* a STORY shows its card from the Fishy Stories river (gold-brown colours) without the introduction, the photo smaller */
+.lab .tip-story { --frame: #FFFFFF; --beige: #EEDDBC; --beige-ink: #4A3B28; --gold: #E0961A;
+  display: grid; width: 82%; margin: .4rem auto 1.3rem; text-decoration: none; color: var(--beige-ink); }
+:root[data-theme="dark"] .lab .tip-story { --frame: #EFE7D8; --beige: #E8DCC4; --beige-ink: #3A2E20; --gold: #F4A81D; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lab .tip-story { --frame: #EFE7D8; --beige: #E8DCC4; --beige-ink: #3A2E20; --gold: #F4A81D; } }
+.lab .ts-photo { position: relative; z-index: 2; display: block; padding: .4rem .4rem 0; background: var(--frame); box-shadow: 0 6px 16px rgb(60 40 10 / .18); transform: rotate(-1.6deg); transition: transform .25s; }
+.lab .ts-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.lab .ts-nophoto { display: grid; place-items: center; aspect-ratio: 4 / 3; background: #F6EBD3; }
+.lab .ts-nophoto img { width: 62%; aspect-ratio: auto; object-fit: contain; }
+.lab .ts-strip { display: block; padding: .35rem .1rem .45rem; font: 600 1.1rem/1.1 var(--hand); color: var(--gold); text-align: center; }
+.lab .ts-note { position: relative; z-index: 1; margin: -12px .35rem 0; padding: 1.2rem .8rem .75rem; background: var(--beige); color: var(--beige-ink); font: 600 1rem/1.25 var(--head); box-shadow: 0 5px 12px rgb(60 40 10 / .16); }
+.lab .tip-story:hover .ts-photo { transform: rotate(0deg) scale(1.04); }
+@media (prefers-reduced-motion: reduce) { .lab .tip-story:hover .ts-photo { transform: rotate(-1.6deg); } }
 .lab .tip-note p { margin: 0 0 .5rem; } .lab .tip-note p:last-child { margin: 0; }
 .lab .tip-note a { color: #0a5a8c; }
 .lab .tip-none { font-size: .9rem; color: var(--muted); font-style: italic; margin: 0; }
@@ -126,18 +141,20 @@
 .lab .board .tip-for { font: 600 1.2rem/1 var(--hand); color: var(--wb-ink2); margin: 0 0 1rem; }
 .lab .board .note-ex, .lab .board .tip-none { color: var(--wb-muted); }
 .lab .board .btn.alt { background: #fff; color: var(--wb-ink); }
-.lab .board .tip-art { background: #fff; color: var(--wb-ink); border-color: #D5DCE2; }
-.lab .board .tip-art small { color: var(--wb-muted); }
-/* magnets: one on each sticky note (colours take turns), two on each article card */
-.lab .board .tip-note, .lab .board .tip-art { position: relative; margin-top: 1.1rem; }
-.lab .board .tip-note::before, .lab .board .tip-art::before, .lab .board .tip-art::after { content: ""; position: absolute; top: -9px; width: 18px; height: 18px; border-radius: 50%;
+.lab .board .tip-card { --surface: #fff; --ink: var(--wb-ink); --muted: var(--wb-muted); --bg: #F1F4F6; --line: #D5DCE2; }   /* the whiteboard stays light, so the card does too (also in dark mode) */
+.lab .board .tip-card .card { background: #fff; color: var(--wb-ink); border-color: #D5DCE2; }
+/* magnets: one on each sticky note (colours take turns), two on each article card, one on each story photo */
+.lab .board .tip-note, .lab .board .tip-card, .lab .board .tip-story { position: relative; margin-top: 1.1rem; }
+.lab .board .tip-note::before, .lab .board .tip-card::before, .lab .board .tip-card::after, .lab .board .tip-story::before { content: ""; z-index: 3; position: absolute; top: -9px; width: 18px; height: 18px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #ffffffaa 0 18%, transparent 20%), var(--mag, #D9534F); box-shadow: 0 2px 3px rgb(0 0 0 / .3); }
 .lab .board .tip-note::before { left: 50%; margin-left: -9px; }
 .lab .board .tip-note:nth-of-type(4n+2) { --mag: #2F7FC1; }
 .lab .board .tip-note:nth-of-type(4n+3) { --mag: #E0A21B; }
 .lab .board .tip-note:nth-of-type(4n+4) { --mag: #2C9C6A; }
-.lab .board .tip-art { --mag: #2C9C6A; }
-.lab .board .tip-art::before { left: 18px; } .lab .board .tip-art::after { right: 18px; }
+.lab .board .tip-card { --mag: #2C9C6A; }
+.lab .board .tip-card::before { left: 18px; } .lab .board .tip-card::after { right: 18px; }
+.lab .board .tip-story { --mag: #E0A21B; }
+.lab .board .tip-story::before { left: 50%; margin-left: -9px; }
 
 /* ===== INDEX CARDS (the tool boxes): a green top strip with a thin coral line, faint ruled lines ===== */
 .lab .icard { position: relative; background: repeating-linear-gradient(transparent 0 27px, color-mix(in srgb, var(--water) 13%, transparent) 27px 28px), var(--surface);

@@ -1,19 +1,26 @@
 ---
-// Tools: the tips of one tool (written in the CMS under Tools → the tool → Tips).
-// Notes are sticky notes (colour from the CMS, neutral paper when none); articles are small cards
-// with their first label. An article that is missing or set to a notice is left out.
+// Tools: the tips of one tool (written in the CMS under Tools → the tool → Tips; first the kind is chosen).
+// Note: a sticky note (colour from the CMS, neutral paper when none; the same colour meanings as side notes).
+// Article: its own card as on the Home page (labels, title, photo), without the introduction, photo smaller.
+// Story: its card from the Fishy Stories river (photo with the date strip, the beige note with the title),
+// without the introduction, photo smaller. A missing article or story, or one set to a notice, is left out.
 import { getCollection } from 'astro:content';
-import { introHtml, getLabels, labelsOf, colorOf, noticeOf } from '../lib/content';
-interface Props { tips: { kind: 'note' | 'article'; text?: string; colour?: string; article?: string }[]; }
+import { introHtml, getLabels, noticeOf, coverOf, fmtDate } from '../lib/content';
+import ArticleCard from './ArticleCard.astro';
+interface Props { tips: { kind: 'note' | 'article' | 'story'; text?: string; colour?: string; article?: string; story?: string }[]; }
 const { tips } = Astro.props;
 const guides = await getCollection('guides');
+const stories = await getCollection('journal');
 const labels = await getLabels();
 const items = await Promise.all(tips.map(async (t) => {
   if (t.kind === 'article') {
     const g = guides.find((x) => x.id === t.article);
-    if (!g || noticeOf(g.data)) return null;
-    const l = labelsOf(g, labels)[0];
-    return { kind: 'article' as const, href: `/knowledge-center/${g.id}/`, title: g.data.title, label: l?.data.name, color: l ? colorOf(l) : undefined };
+    return g && !noticeOf(g.data) ? { kind: 'article' as const, guide: g } : null;
+  }
+  if (t.kind === 'story') {
+    const s = stories.find((x) => x.id === t.story);
+    if (!s || noticeOf(s.data)) return null;
+    return { kind: 'story' as const, href: `/fishy-stories/${s.id}/`, title: s.data.title, date: fmtDate(s.data.date), img: coverOf(s.data)?.image ?? '' };
   }
   const html = await introHtml(t.text);
   return html ? { kind: 'note' as const, html, colour: t.colour && t.colour !== 'none' ? t.colour : undefined } : null;
@@ -22,5 +29,13 @@ const shown = items.filter(Boolean);
 ---
 {shown.length ? shown.map((t) => t!.kind === 'note'
   ? <div class="tip-note" data-c={t!.colour} set:html={t!.html} />
-  : <a class="tip-art" href={t!.href} style={t!.color ? `--tc:${t!.color}` : undefined}>{t!.label && <small>{t!.label}</small>}<b>{t!.title}</b></a>)
+  : t!.kind === 'article'
+    ? <div class="tip-card"><ArticleCard guide={t!.guide} labels={labels} noIntro /></div>
+    : <a class="tip-story" href={t!.href}>
+        <span class="ts-photo">
+          {t!.img ? <img src={t!.img} alt="" loading="lazy" /> : <span class="ts-nophoto"><img src="/images/gourami-piece.svg" alt="" loading="lazy" /></span>}
+          <span class="ts-strip">{t!.date}</span>
+        </span>
+        <span class="ts-note">{t!.title}</span>
+      </a>)
   : <p class="tip-none">No tips for this tool yet.</p>}

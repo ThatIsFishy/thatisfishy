@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>That Is Fishy – Write</title>
+  <style>
+    /* Tools → Tips (his choice, 17 Dec): an article or story is only PICKED here, never added or edited here,
+       so the CMS's own "+ Add …" and "Edit …" buttons under the pick list are hidden in the Tips.
+       This class belongs to the CMS version loaded below (0.268.0); if the CMS is updated, check it again
+       (if it changed, the buttons simply show again, nothing breaks). */
+    [data-key-path^="tips."] .actions.svelte-1hlgcqp { display: none !important; }
+  </style>
 </head>
 <body>
   <script src="https://unpkg.com/@sveltia/cms@0.268.0/dist/sveltia-cms.js"></script>

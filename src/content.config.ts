@@ -1,4 +1,4 @@
-// Markdown version: 4. When src/lib/remark-photos.mjs, remark-refs.mjs or remark-tools.mjs changes, raise this number: any change in
+// Markdown version: 5. When src/lib/remark-photos.mjs, remark-refs.mjs or remark-tools.mjs changes, raise this number: any change in
 // this file makes the build render every page again (otherwise a cached build can keep the old photo or note look).
 import { defineCollection } from 'astro:content';
 import { z } from 'astro/zod';
@@ -173,10 +173,11 @@ const tools = defineCollection({
     description: optionalText,
     position: z.preprocess(blank, z.coerce.number().optional()),
     tips: z.preprocess((v) => (v == null ? [] : v), z.array(z.object({
-      kind: z.preprocess(blank, z.enum(['note', 'article']).default('note')),
+      kind: z.preprocess(blank, z.enum(['note', 'article', 'story']).default('note')),
       text: optionalText,
       colour: z.preprocess(blank, z.enum(TIP_COLOURS).default('none')),
       article: optionalText,
+      story: optionalText,
     }))),
   }),
 });
