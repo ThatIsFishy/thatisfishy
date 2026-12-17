@@ -2,12 +2,12 @@
 // - First the SHAPE (each with a small drawing): Rectangular, Cube, Cylinder, Corner (quarter circle),
 //   Corner (five sides), Bow front, Custom (regular or own sides), I know my volume.
 // - "My measurements include the glass" (ticked at the start): side glass and bottom glass come off.
-// - Water level below the top edge. Substrate, rocks and wood are NOT here (a separate tool).
+// - Empty space above the water (up to the top edge; his name, 17 Dec). Substrate, rocks and wood are NOT here (a separate tool).
 // - ESSENTIAL values missing: no result, a message saying what to fill in. OPTIONAL values missing:
 //   calculated anyway, with a small note (his rule). The drawings show the visitor's own numbers.
 // Everything is kept in metric in st.v (lengths in cm, glass in mm); the shape and the ticks are numbers too
 // (t* keys), so they are saved, downloaded and uploaded like every other value.
-import { UNITS, show, num, parseNum, fmt, save, type Store, type Values, type Kind } from './tools';
+import { UNITS, show, num, parseNum, fmt, save, type Store, type Values, type Kind, type Unit } from './tools';
 
 export const SHAPES = ['Rectangular', 'Cube', 'Cylinder', 'Corner (round front)', 'Corner (five sides)', 'Bow front', 'Custom', 'I know my volume'] as const;
 const ICONS = [
@@ -27,7 +27,7 @@ const L = (i: number) => String.fromCharCode(65 + i);   // corner letters A, B, 
 
 type P = [number, number];
 export type Tank = {
-  shape: number; glass: boolean; missing: string[]; error?: string; notes: string[];
+  shape: number; glass: boolean; missing: string[]; error?: string; bad: string[]; notes: string[]; short?: number;
   outer?: P[]; inner?: P[]; box?: number; inside?: number; water?: number; weight?: number;
 };
 
@@ -59,13 +59,17 @@ const arc = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: num
 
 // a custom tank with its own sides: sides s1…sn (A–B, B–C, …, last–A) and the lines from A to C, D, …
 // The shape is built triangle by triangle around corner A. null = the numbers cannot make a closed shape.
-function fan(sides: number[], diag: number[]): { pts: P[] } | { bad: string } {
+function fan(sides: number[], diag: number[], len: (x: number) => string): { pts: P[] } | { bad: string; keys: string[] } {
   const n = sides.length, pts: P[] = [[0, 0], [sides[0], 0]];
   for (let i = 1; i <= n - 2; i++) {
     const r0 = i + 1 === n - 1 ? sides[n - 1] : diag[i + 1 - 2];   // A → next corner
     const r1 = sides[i];                                           // this corner → next corner
     const a = pts[0], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (r0 + r1 <= d || r0 + d <= r1 || r1 + d <= r0) return { bad: `These measurements do not make a closed shape. Check side ${L(i)}–${L(i + 1)}${i + 1 < n - 1 ? ` and line A–${L(i + 1)}` : ''}.` };
+    if (r0 + r1 <= d || r0 + d <= r1 || r1 + d <= r0) {
+      // the triangle A, this corner, the next corner does not close: the line from A (or the last side) must lie in this range
+      const what = i + 1 < n - 1 ? `"Line A–${L(i + 1)}"` : `"Side ${L(n - 1)}–A"`;
+      return { keys: [`s${i + 1}`, i + 1 < n - 1 ? `d${i + 1}` : `s${n}`], bad: `You are not alone: I am confused by all these numbers too. Calm down, here is the problem: with "Side ${L(i)}–${L(i + 1)}" as it is, ${what} must be between ${len(Math.abs(d - r1))} and ${len(d + r1)}, otherwise the shape does not close. Check "Side ${L(i)}–${L(i + 1)}" and ${what}.` };
+    }
     const x = (d * d + r0 * r0 - r1 * r1) / (2 * d), h = Math.sqrt(Math.max(0, r0 * r0 - x * x));
     const ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
     pts.push([a[0] + ux * x - uy * h, a[1] + uy * x + ux * h]);   // always on the same side: the shape goes round
@@ -74,14 +78,15 @@ function fan(sides: number[], diag: number[]): { pts: P[] } | { bad: string } {
 }
 
 // ---------- the calculation ----------
-export function tankCalc(v: Values): Tank {
+export function tankCalc(v: Values, u: Unit = 'm'): Tank {
+  const r1 = (x: number) => `${num(show('len', x, u))} ${UNITS.len[u]}`;   // a length in the visitor's units, for the messages
   const shape = v.tShape ?? 0, glass = shape !== 7 && v.tGlass !== 0;
-  const t: Tank = { shape, glass, missing: [], notes: [] };
+  const t: Tank = { shape, glass, missing: [], bad: [], notes: [] };
   const need = (k: string, label: string) => { if (!ok(v[k])) t.missing.push(label); return v[k] ?? 0; };
   if (shape === 7) {
     const vol = need('tVol', 'your volume');
     if (!t.missing.length) { t.water = vol; t.weight = vol; }
-    t.notes.push('Other tools (for example the substrate tool) may still ask for some measurements of your tank.');
+    t.notes.push('So you are that confident? I trust you, do not get me wrong, but other tools (for example the substrate tool) may still ask for some measurements of your tank.');
     return t;
   }
   let outer: P[] | undefined;
@@ -96,14 +101,19 @@ export function tankCalc(v: Values): Tank {
     if (!t.missing.length) {
       // the two short side panes are taken as the same length s: f² = (a − s)² + (b − s)²
       const disc = (a + b) ** 2 - 2 * (a * a + b * b - f * f), s = disc >= 0 ? ((a + b) - Math.sqrt(disc)) / 2 : -1;
-      if (!(s > 0 && s < Math.min(a, b))) t.error = 'The front glass does not fit these wall sides. Check the three measurements.';
-      else outer = [[0, 0], [a, 0], [a, s], [s, b], [0, b]];
+      // with these wall sides the front glass can only be between |a − b| and √(a² + b²) (then the short panes are > 0)
+      const fmin = Math.abs(a - b), fmax = Math.sqrt(a * a + b * b);
+      if (!(s > 0 && s < Math.min(a, b))) {
+        t.bad.push('kF');
+        t.error = f >= fmax ? `That is a lot of front glass: it would stick out past the walls. Make the "Front glass" shorter than ${r1(fmax)}.`
+          : `Oh, come on… You do not have that much time to mop the floor. The "Front glass" must be longer than ${r1(fmin)} to reach both side panes.`;
+      } else { outer = [[0, 0], [a, 0], [a, s], [s, b], [0, b]]; t.short = s; }
     }
   }
   if (shape === 5) {
     const l = need('bL', 'length'), w = need('bW', 'width at the sides'), d = need('bD', 'depth at the middle');
     if (!t.missing.length) {
-      if (d <= w) t.error = 'The depth at the middle of the bow must be more than the width at the sides.';
+      if (d <= w) { t.bad.push('bD'); t.error = `That is actually a good idea: a bow bending inward would make you feel like you are inside the aquarium. But not for now, so please make the "Depth at the middle" more than the "Width at the sides" (${r1(w)}).`; }
       else { const h = d - w, R = (h * h + (l / 2) ** 2) / (2 * h), f0 = Math.asin(Math.min(1, l / 2 / R)), cy = d - R;
         outer = [[0, 0], [l, 0], ...Array.from({ length: 41 }, (_, i) => { const f = f0 - (2 * f0 * i) / 40; return [l / 2 + R * Math.sin(f), cy + R * Math.cos(f)] as P; })]; }
     }
@@ -116,19 +126,24 @@ export function tankCalc(v: Values): Tank {
     } else {
       const sides = Array.from({ length: n }, (_, i) => need(`s${i + 1}`, `side ${L(i)}–${L((i + 1) % n)}`));
       const diag = Array.from({ length: n - 3 }, (_, i) => need(`d${i + 2}`, `line A–${L(i + 2)}`));
-      if (!t.missing.length) { const r = fan(sides, diag); if ('bad' in r) t.error = r.bad; else outer = r.pts; }
+      if (!t.missing.length) { const r = fan(sides, diag, r1); if ('bad' in r) { t.error = r.bad; t.bad.push(...r.keys); } else outer = r.pts; }
     }
   }
   if (shape !== 1) H = need('H', 'height');
   if (t.missing.length || t.error || !outer) return t;
   // glass and water level (optional: missing = counted as 0, with a note)
-  const gS = glass ? (v.gS ?? 0) / 10 : 0, gB = glass ? (v.gB ?? 0) / 10 : 0, lvl = v.lvl ?? 0;
+  const gS = glass ? (v.gS ?? 0) / 10 : 0, gB = glass ? (v.gB ?? 0) / 10 : 0, lvl = Math.max(0, v.lvl ?? 0);
   if (glass && !ok(v.gS)) t.notes.push('Side glass thickness is missing: the real volume may be a bit smaller.');
   if (glass && !ok(v.gB)) t.notes.push('Bottom glass thickness is missing: the real volume may be a bit smaller.');
-  if (!(typeof v.lvl === 'number' && v.lvl >= 0)) t.notes.push('Water level is missing, so the tank is counted as filled to the top edge: the real water volume may be a bit smaller.');
+  if (typeof v.lvl === 'number' && v.lvl < 0) { t.bad.push('lvl'); t.error = 'Nice try, but the glassless aquarium has not been invented yet. Type 0 if your tank is filled to the very top.'; return t; }   // a small joke (his idea, 17 Dec)
+  if (!(typeof v.lvl === 'number' && v.lvl >= 0)) t.notes.push('"Empty space above the water" is missing, so the tank is counted as filled to the top edge: the real water volume may be a bit smaller.');
   const inner = inset(outer, gS), hi = H - gB, hw = hi - lvl;
-  if (!inner || hi <= 0) { t.error = 'The glass is thicker than the tank. Check the glass thickness.'; return t; }
-  if (hw <= 0) { t.error = 'The water level is lower than the bottom of the tank. Check the water level.'; return t; }
+  if (!inner) {   // the side glass leaves no inside: find the thickest side glass that still fits
+    let lo = 0, hi2 = gS; for (let k = 0; k < 30; k++) { const m = (lo + hi2) / 2; if (inset(outer, m)) lo = m; else hi2 = m; }
+    t.bad.push('gS'); t.error = `Uhh… Fish need some space to swim. The "Side glass" is too thick: it must be thinner than ${num(show('thick', lo * 10, u))} ${UNITS.thick[u]}.`; return t;
+  }
+  if (hi <= 0) { t.bad.push('gB'); t.error = `This must be a very expensive glass block. Let the fish swim and make the "Bottom glass" thinner than the "Height" (${num(show('thick', H * 10, u))} ${UNITS.thick[u]}).`; return t; }
+  if (hw <= 0) { t.bad.push('lvl'); t.error = `This is not how evolution works: fish need water. Add a bit of water: the "Empty space above the water" must be less than ${r1(hi)} (the "Height" minus the "Bottom glass").`; return t; }
   t.outer = outer; t.inner = inner;
   const A0 = Math.abs(area(outer)), A1 = Math.abs(area(inner));
   if (glass) t.box = (A0 * H) / 1000;
@@ -197,17 +212,17 @@ export function renderSize(box: HTMLElement, st: Store, name: string, onChange: 
   if (shape === 7) fields = field('tVol', 'Volume of your tank', 'vol');
   const glassBox = shape === 7 ? '' : `<div class="sz-glass"><label class="sz-tick"><input type="checkbox" data-glass ${glass ? 'checked' : ''}> My measurements include the glass</label>
     ${glass ? `<div class="tl-in">${field('gS', 'Side glass', 'thick', false)}${field('gB', 'Bottom glass', 'thick', false)}</div>` : '<p class="sz-hint">Measured inside the glass: nothing is taken off.</p>'}
-    <div class="tl-in sz-lvl">${field('lvl', 'Water level below the top edge', 'len', false)}</div></div>`;
+    <div class="tl-in sz-lvl">${field('lvl', 'Empty space above the water (up to the top edge)', 'len', false)}</div></div>`;
   const howto = shape === 6 && !reg ? `<p class="sz-howtext">How to measure: measure every side, then put the tape on corner <b>A</b> and measure to every corner that is not next to it (the dashed lines). A question mark shows what is still missing.</p>` : '';
   box.innerHTML = `<h2 class="tl-name">${esc(name)}${ctx.strip ?? ''}</h2>
     <p class="sz-q">Which shape is your tank?</p><div class="sz-shapes" role="group" aria-label="Shape of the tank">${shapes}</div>
-    <div class="sz-grid"><div class="sz-left">${extra}${sideList}<div class="tl-in">${fields}</div>${shape === 4 ? '<p class="sz-hint sz-assume">The two short side panes are taken as the same length. If they are different, choose Custom.</p>' : ''}${glassBox}<p class="sz-legend"><span class="sz-star">*</span> Needed for the volume.</p></div>
-    <div class="sz-right">${shape === 7 ? '' : `<figure class="sz-draw"><figcaption>Your tank, seen from above</figcaption><div data-draw></div><p class="sz-h" data-h></p>${howto}</figure>`}</div></div>
+    <div class="sz-grid"><div class="sz-left">${extra}${sideList}<div class="tl-in">${fields}</div>${shape === 4 ? '<p class="sz-hint sz-assume">The two short side panes are calculated from the other three measurements and taken as the same length. If they are different, choose Custom.<span data-short></span></p>' : ''}${glassBox}<p class="sz-legend"><span class="sz-star">*</span> Needed for the volume.</p></div>
+    <div class="sz-right">${shape === 7 ? '' : `<figure class="sz-draw"><figcaption>Your tank, seen from above</figcaption><div data-draw></div><p class="sz-h" data-h></p><p class="sz-key" data-key hidden><span class="sz-dash" aria-hidden="true"></span> The glass thickness</p>${howto}</figure>`}</div></div>
     <div class="tl-out" data-out></div><div class="sz-notes" data-notes></div>
     <p class="sz-remark">This volume is without substrate, rocks and wood: they take up some of the space too.</p>`;
 
   const update = () => {
-    const t = tankCalc(v), uu = st.unit;
+    const uu = st.unit, t = tankCalc(v, uu);
     const L1 = (k: string, label: string) => (ok(v[k]) ? `${num(show('len', v[k]!, uu))} ${UNITS.len[uu]}` : label);
     // the drawing: the visitor's own numbers (or the name of the measurement while it is empty)
     const d = box.querySelector<HTMLElement>('[data-draw]');
@@ -244,11 +259,15 @@ export function renderSize(box: HTMLElement, st: Store, name: string, onChange: 
       d.innerHTML = drawSvg(pp, ii, labs, corners, `${SHAPES[sh]} tank seen from above`, corners);
       const hEl = box.querySelector<HTMLElement>('[data-h]')!;
       const hk = sh === 1 ? 'cS' : 'H';
-      hEl.textContent = `Height: ${ok(v[hk]) ? `${num(show('len', v[hk]!, uu))} ${UNITS.len[uu]}` : '–'}` + (typeof v.lvl === 'number' && v.lvl > 0 ? ` · water ${num(show('len', v.lvl, uu))} ${UNITS.len[uu]} below the top edge` : '');
+      hEl.textContent = `Height: ${ok(v[hk]) ? `${num(show('len', v[hk]!, uu))} ${UNITS.len[uu]}` : '–'}` + (typeof v.lvl === 'number' && v.lvl > 0 ? ` · empty space above the water: ${num(show('len', v.lvl, uu))} ${UNITS.len[uu]}` : '');
     }
+    // the dashed inner line: explained when it shows; the boxes to check: light red
+    const key = box.querySelector<HTMLElement>('[data-key]'); if (key) key.hidden = !(t.inner && t.outer && t.glass && ok(v.gS));
+    const sh5 = box.querySelector<HTMLElement>('[data-short]'); if (sh5) sh5.textContent = t.short ? ` Calculated short side: about ${num(show('len', t.short, uu))} ${UNITS.len[uu]}.` : '';
+    box.querySelectorAll<HTMLInputElement>('[data-k]').forEach((i) => i.classList.toggle('sz-bad', t.bad.includes(i.dataset.k!)));
     // results
     const out = box.querySelector<HTMLElement>('[data-out]')!, notes = box.querySelector<HTMLElement>('[data-notes]')!;
-    if (t.missing.length) out.innerHTML = `<p class="sz-need">Fill in ${t.missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} to see the volume.</p>`;
+    if (t.missing.length) out.innerHTML = `<p class="sz-need">I do not like guessing. Please fill in ${t.missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} to see the volume.</p>`;
     else if (t.error) out.innerHTML = `<p class="sz-need sz-err">${esc(t.error)}</p>`;
     else out.innerHTML = [
       t.box !== undefined ? `<p><span>Box volume (outside)</span><b>${fmt('vol', t.box, uu)}</b></p>` : '',
@@ -281,9 +300,10 @@ export function renderSize(box: HTMLElement, st: Store, name: string, onChange: 
     // glass in imperial: fractions like 3/8 or 1 1/4 are fine too
     const fr = kind === 'thick' ? raw.match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/) : null;
     const nn = fr ? (+(fr[1] ?? 0) + +fr[2] / +fr[3]) : parseNum(raw);
-    const bad = raw !== '' && (nn == null || nn < 0);
+    const neg = inp.dataset.k === 'lvl';   // a minus water level is kept, so the tool can say what is wrong
+    const bad = raw !== '' && (nn == null || (nn < 0 && !neg));
     inp.toggleAttribute('aria-invalid', bad);
-    v[inp.dataset.k!] = nn == null || nn < 0 ? undefined : st.unit === 'i' ? UNITS[kind].from(nn) : nn;
+    v[inp.dataset.k!] = nn == null || (nn < 0 && !neg) ? undefined : st.unit === 'i' ? UNITS[kind].from(nn) : nn;
     if (inp.dataset.k === 'cS') { v.L = v.W = v.H = v.cS; }   // a cube: the other tools see its length, width and height
     save(st); update(); onChange();
   }));
