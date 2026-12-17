@@ -143,6 +143,7 @@
 .lab .board .btn.alt { background: #fff; color: var(--wb-ink); }
 .lab .board .tip-card { --surface: #fff; --ink: var(--wb-ink); --muted: var(--wb-muted); --bg: #F1F4F6; --line: #D5DCE2; }   /* the whiteboard stays light, so the card does too (also in dark mode) */
 .lab .board .tip-card .card { background: #fff; color: var(--wb-ink); border-color: #D5DCE2; }
+.lab .board .tip-card .card[data-c] { border-top-color: var(--tc); }   /* the top edge in the colour of the first label, as on the Home page */
 /* magnets: one on each sticky note (colours take turns), two on each article card, one on each story photo */
 .lab .board .tip-note, .lab .board .tip-card, .lab .board .tip-story { position: relative; margin-top: 1.1rem; }
 .lab .board .tip-note::before, .lab .board .tip-card::before, .lab .board .tip-card::after, .lab .board .tip-story::before { content: ""; z-index: 3; position: absolute; top: -9px; width: 18px; height: 18px; border-radius: 50%;
@@ -151,7 +152,7 @@
 .lab .board .tip-note:nth-of-type(4n+2) { --mag: #2F7FC1; }
 .lab .board .tip-note:nth-of-type(4n+3) { --mag: #E0A21B; }
 .lab .board .tip-note:nth-of-type(4n+4) { --mag: #2C9C6A; }
-.lab .board .tip-card { --mag: #2C9C6A; }
+.lab .board .tip-card:not([style]) { --mag: #2C9C6A; }   /* an article without labels: green magnets (with labels: the label colour, set on the card) */
 .lab .board .tip-card::before { left: 18px; } .lab .board .tip-card::after { right: 18px; }
 .lab .board .tip-story { --mag: #E0A21B; }
 .lab .board .tip-story::before { left: 50%; margin-left: -9px; }

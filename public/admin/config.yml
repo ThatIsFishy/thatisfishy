@@ -435,13 +435,13 @@ collections:
             widget: object
             summary: "Article: {{fields.article}}"
             fields:
-              - { label: Article, name: article, widget: relation, collection: guides, search_fields: [title], value_field: "{{slug}}", display_fields: [title], hint: "Pick an article from the Knowledge Center. It shows as its own card with its photo, title and labels." }
+              - { label: Article, name: article, widget: relation, collection: guides, search_fields: [title], value_field: "{{slug}}", display_fields: [title], dropdown_threshold: 0, hint: "Pick an article from the Knowledge Center. It shows as its own card with its photo, title and labels." }
           - label: Story
             name: story
             widget: object
             summary: "Story: {{fields.story}}"
             fields:
-              - { label: Story, name: story, widget: relation, collection: journal, search_fields: [title], value_field: "{{slug}}", display_fields: [title], hint: "Pick a story from Fishy Stories. It shows as its card from the river, with its photo, date and title." }
+              - { label: Story, name: story, widget: relation, collection: journal, search_fields: [title], value_field: "{{slug}}", display_fields: [title], dropdown_threshold: 0, hint: "Pick a story from Fishy Stories. It shows as its card from the river, with its photo, date and title." }
 
   - name: pages
     label: Pages

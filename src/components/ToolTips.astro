@@ -5,7 +5,7 @@
 // Story: its card from the Fishy Stories river (photo with the date strip, the beige note with the title),
 // without the introduction, photo smaller. A missing article or story, or one set to a notice, is left out.
 import { getCollection } from 'astro:content';
-import { introHtml, getLabels, noticeOf, coverOf, fmtDate } from '../lib/content';
+import { introHtml, getLabels, labelsOf, colorOf, noticeOf, coverOf, fmtDate } from '../lib/content';
 import ArticleCard from './ArticleCard.astro';
 interface Props { tips: { kind: 'note' | 'article' | 'story'; text?: string; colour?: string; article?: string; story?: string }[]; }
 const { tips } = Astro.props;
@@ -15,7 +15,9 @@ const labels = await getLabels();
 const items = await Promise.all(tips.map(async (t) => {
   if (t.kind === 'article') {
     const g = guides.find((x) => x.id === t.article);
-    return g && !noticeOf(g.data) ? { kind: 'article' as const, guide: g } : null;
+    if (!g || noticeOf(g.data)) return null;
+    const l = labelsOf(g, labels)[0];   // the magnets take the colour of the first label (like the top edge of the card)
+    return { kind: 'article' as const, guide: g, color: l ? colorOf(l) : undefined };
   }
   if (t.kind === 'story') {
     const s = stories.find((x) => x.id === t.story);
@@ -30,7 +32,7 @@ const shown = items.filter(Boolean);
 {shown.length ? shown.map((t) => t!.kind === 'note'
   ? <div class="tip-note" data-c={t!.colour} set:html={t!.html} />
   : t!.kind === 'article'
-    ? <div class="tip-card"><ArticleCard guide={t!.guide} labels={labels} noIntro /></div>
+    ? <div class="tip-card" style={t!.color ? `--mag:${t!.color}` : undefined}><ArticleCard guide={t!.guide} labels={labels} noIntro /></div>
     : <a class="tip-story" href={t!.href}>
         <span class="ts-photo">
           {t!.img ? <img src={t!.img} alt="" loading="lazy" /> : <span class="ts-nophoto"><img src="/images/gourami-piece.svg" alt="" loading="lazy" /></span>}
