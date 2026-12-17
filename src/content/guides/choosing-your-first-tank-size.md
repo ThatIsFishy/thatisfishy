@@ -1,5 +1,6 @@
 ---
 title: Choosing your first tank size
+titlePosition: ''
 description: ''
 intro: Why a bigger tank is usually the easier tank, and a sensible size to start with. [Click here](https://thatisfishy.netlify.app/about/)
 showDate: true
@@ -11,6 +12,9 @@ cover:
   alt: ''
   source: own
   credit: Credit
+  layout: wide
+  height: medium
+  focus: center
   body: Main text
   intro: Photo introduction
 labels:
