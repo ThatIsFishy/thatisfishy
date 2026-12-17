@@ -59,12 +59,12 @@ const menuGalleryLabels = (await getGalleryLabels()).map((label) => ({
 // Home and Search always come first. Shop Finder and Rating System follow the switches in consts.ts.
 const allPages = await getAllPages();
 const shown = (e: { id: string }) => (e.id === 'shops' ? SHOW_SHOPS : e.id === 'rating-system' ? SHOW_RATING : e.id !== 'home');
-type NavItem = { href: string; label: string; sub?: 'knowledge-center' | 'gallery'; pos: number };
+type NavItem = { href: string; label: string; sub?: 'knowledge-center' | 'gallery' | 'tools'; pos: number };
 const nav: NavItem[] = [
   { href: '/', label: 'Home', pos: -1 },
   ...allPages
     .filter((e) => shown(e) && (e.menu === 'header' || e.menu === 'both'))
-    .map((e) => ({ href: e.href, label: e.title, sub: e.id === 'knowledge-center' ? 'knowledge-center' as const : e.id === 'gallery' && menuGalleryLabels.length > 0 ? 'gallery' as const : undefined, pos: e.position })),
+    .map((e) => ({ href: e.href, label: e.title, sub: e.id === 'knowledge-center' ? 'knowledge-center' as const : e.id === 'tools' ? 'tools' as const : e.id === 'gallery' && menuGalleryLabels.length > 0 ? 'gallery' as const : undefined, pos: e.position })),
 ].sort((a, b) => a.pos - b.pos);
 const footerLinks: { href: string; label: string; pos: number }[] = allPages
   .filter((e) => shown(e) && (e.menu === 'footer' || e.menu === 'both'))
@@ -121,6 +121,13 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
               <div class="has-sub">
                 <a href={n.href} aria-current={active(n.href) ? 'page' : undefined}>{n.label}</a>
                 <div class="sub">
+                  {n.sub === 'tools' ? (
+                    /* Tools (his names, 17 Dec): the two ways to use the tools, each with a short note */
+                    <ul class="sub-tools">
+                      <li><a href="/tools/"><span class="st"><span class="st-name">Pick a tool</span><small>One tool at a time</small></span></a></li>
+                      <li><a href="/tools/multiple/"><span class="st"><span class="st-name">Plan a project</span><small>Combine multiple tools</small></span></a></li>
+                    </ul>
+                  ) : (
                   <ul>
                     {(n.sub === 'gallery' ? menuGalleryLabels : menuLabels).map((l) => (
                       <li>
@@ -130,6 +137,7 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
                       </li>
                     ))}
                   </ul>
+                  )}
                 </div>
               </div>
             ) : (
@@ -333,8 +341,8 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
         document.addEventListener('click', (e) => {
           const a = (e.target as HTMLElement).closest?.('.tips a');
           if (!a) return;
-          const disc = document.querySelector<HTMLInputElement>('input[data-name]');   // the disc page: the project name, or "Using multiple tools"
-          const title = disc ? (disc.value.trim() || 'Using multiple tools') : (document.querySelector('main h1')?.textContent?.trim() || document.title);
+          const disc = document.querySelector<HTMLInputElement>('input[data-name]');   // the disc page: the project name, or "Plan a project"
+          const title = disc ? (disc.value.trim() || 'Plan a project') : (document.querySelector('main h1')?.textContent?.trim() || document.title);
           sessionStorage.setItem(T, JSON.stringify({ href: location.pathname, title }));
         });
       } catch {}

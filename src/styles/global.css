@@ -167,6 +167,14 @@ nav.main .sub a::before {
   content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--tc); flex: none;
 }
 nav.main .sub a span { margin-left: auto; color: var(--muted); font-size: .85rem; }
+/* Tools dropdown: the name with a short grey note under it, the bubble in the Tools green */
+nav.main .sub-tools a { --tc: #2C7A57; align-items: flex-start; }
+:root[data-theme="dark"] nav.main .sub-tools a { --tc: #66D3A4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) nav.main .sub-tools a { --tc: #66D3A4; } }
+nav.main .sub-tools a::before { margin-top: .15rem; }
+nav.main .sub-tools .st { margin-left: 0; display: grid; gap: .1rem; color: var(--ink); font-size: .95rem; }
+nav.main .sub-tools .st-name { margin-left: 0; color: var(--ink); font-size: .95rem; }
+nav.main .sub-tools small { color: var(--muted); font: 400 .82rem/1.25 var(--body, inherit); }
 nav.main .sub a:hover, nav.main .sub a:focus-visible { background: color-mix(in srgb, var(--tc) 16%, var(--surface)); }
 @media (hover: hover) {
   .has-sub:hover .sub, .has-sub:focus-within .sub { opacity: 1; visibility: visible; transform: none; }

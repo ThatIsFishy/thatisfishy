@@ -1,5 +1,5 @@
 ---
-// Tools: "Using multiple tools" (/tools/multiple/). The visitor ticks the tools they want; the chosen tools
+// Tools: "Plan a project" (/tools/multiple/; was "Using multiple tools"). The visitor ticks the tools they want; the chosen tools
 // sit in dossiers on a DISC (seen from the front and a little from above). Every dossier shows its drawing and
 // name; the ones not in front are paler. Arrows, the names in
 // "Your project", or holding the mouse button / a finger on the disc and moving left or right turn it.
@@ -23,12 +23,12 @@ const hidden = !!noticeOf(page.data);
 const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 999) - (b.data.position ?? 999) || a.data.title.localeCompare(b.data.title));
 const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="17" fill="var(--surface)" stroke="currentColor" stroke-width="2.2"/><circle cx="27.5" cy="10.5" r="2.2" fill="currentColor"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 ---
-<Base title={`${page.data.title}: using multiple tools`} description="Use several aquarium tools together: type your values once and every tool uses them." index={!hidden} noindex={hidden} kind="Tools" hand>
+<Base title="Plan a project" description="Use several aquarium tools together: type your values once and every tool uses them." index={!hidden} noindex={hidden} kind="Tools" hand>
   <div class="lab dz">
-    <h1>{page.data.title}</h1>
+    <h1>Plan a project</h1>
     <nav class="lab-modes" aria-label="How to use the tools">
-      <a href="/tools/">Using one tool</a>
-      <a href="/tools/multiple/" aria-current="page">Using multiple tools</a>
+      <a href="/tools/">Pick a tool</a>
+      <a href="/tools/multiple/" aria-current="page">Plan a project</a>
     </nav>
     <Break1 />
     <ToolTop />

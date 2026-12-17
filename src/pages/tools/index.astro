@@ -1,6 +1,6 @@
 ---
 // Tools (/tools/): the page text comes from Pages → Tools in the CMS; the tools from the Tools section.
-// Under the heading: "Using one tool" (this page) or "Using multiple tools" (the disc, /tools/multiple/).
+// Under the heading: "Pick a tool" (this page) or "Plan a project" (the disc, /tools/multiple/); names his, 17 Dec.
 // Every tool sits in a dossier with its drawing; a tool that is not built yet says "Coming soon".
 // While the page is set to a notice (Nothing here yet) in the CMS, only the notice card shows.
 import { getCollection } from 'astro:content';
@@ -27,8 +27,8 @@ const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 
     {!notice && (
       <Fragment>
         <nav class="lab-modes" aria-label="How to use the tools">
-          <a href="/tools/" aria-current="page">Using one tool</a>
-          <a href="/tools/multiple/">Using multiple tools</a>
+          <a href="/tools/" aria-current="page">Pick a tool</a>
+          <a href="/tools/multiple/">Plan a project</a>
         </nav>
         <div class="tl-grid">
           {tools.map((t, i) => {
