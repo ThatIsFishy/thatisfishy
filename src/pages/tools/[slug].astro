@@ -40,11 +40,8 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
     <div class="tl-cols">
       <div class="tl-edge" aria-hidden="true"></div>
       <div>
-        <div data-tool={tool.id} data-name={tool.data.title}></div>
-        <div class="tp-notes">
-          <h2 class="lab-h"><b>3.</b> My notes <button type="button" class="tl-addnote tp-add" data-addnote>✎ Add a note</button></h2>
-          <div class="tn-list" data-notes></div>
-        </div>
+        <!-- the same index card as on the disc page (his choice, 17 Dec): name and "✎ Add a note" in the green strip, values, results, notes -->
+        <div class="icard named tp-panel" data-tool={tool.id} data-name={tool.data.title}></div>
         <div class="tp-more">
           <a class="btn" href={`/tools/multiple/?with=${tool.id}`}>Use with other tools</a>
           <p>Your values come with you, and you can add every tool you need.</p>
@@ -73,9 +70,7 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
   .tp-more p { color: var(--muted); margin: .6rem 0 0; }
   .tp-privacy { text-align: center; }
   .tp-files { margin: 1.2rem 0 0; }
-  .tp-notes .lab-h { align-items: center; }
-  .tp-add { border: 1.5px solid var(--water) !important; }
-  .tp-notes .tn-list:empty { display: none; }
+  .tp-panel { padding: 1.3rem 1.2rem 1.1rem; }
 </style>
 
 <script>
@@ -86,14 +81,18 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
   import { openPrint } from '../../lib/tool-print';
   const box = document.querySelector<HTMLElement>('[data-tool]')!;
   const st = load();
-  const draw = () => renderTool(box, box.dataset.tool!, st, box.dataset.name!, () => {}, true);
-  const nbox = document.querySelector<HTMLElement>('[data-notes]')!;
   const id = box.dataset.tool!, names = { [id]: box.dataset.name! };
-  const drawNotes = () => renderCardNotes(nbox, id, st, { onChange: () => {} });
-  document.querySelector('[data-addnote]')!.addEventListener('click', () => { addNote(st, id); drawNotes(); nbox.querySelector<HTMLInputElement>('.tn:last-child .tn-title')?.focus(); });
+  let drawNotes = () => {};
+  // the card as on the disc page: values and results, then the notes; "✎ Add a note" sits in the green strip
+  const draw = () => {
+    renderTool(box, id, st, names[id], () => {}, false, { strip: '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' });
+    const nbox = document.createElement('div'); nbox.className = 'tn-list'; box.appendChild(nbox);
+    drawNotes = () => renderCardNotes(nbox, id, st, { onChange: () => {} });
+    drawNotes();
+    box.querySelector('[data-addnote]')!.addEventListener('click', () => { addNote(st, id); drawNotes(); nbox.querySelector<HTMLInputElement>('.tn:last-child .tn-title')?.focus(); });
+  };
   document.querySelector('[data-print]')!.addEventListener('click', () => openPrint(st, names, [id]));
-  drawNotes();
   setupTop(st, draw);
-  setupFiles(st, { [box.dataset.tool!]: box.dataset.name! }, () => [box.dataset.tool!], () => { document.querySelectorAll<HTMLButtonElement>('[data-unit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === st.unit))); draw(); drawNotes(); });
+  setupFiles(st, { [box.dataset.tool!]: box.dataset.name! }, () => [box.dataset.tool!], () => { document.querySelectorAll<HTMLButtonElement>('[data-unit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === st.unit))); draw(); });
   draw();
 </script>
