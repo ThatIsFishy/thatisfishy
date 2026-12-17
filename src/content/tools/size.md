@@ -12,7 +12,7 @@ tips:
     text: 'You never fill a tank to the very top: the real amount of water is a bit less.'
     colour: yellow
   - kind: article
-    article: title-notice
+    article: what-is-the-nitrogen-cycle
   - kind: story
     story: 2026-11-17-planning-the-first-tank
 ---
