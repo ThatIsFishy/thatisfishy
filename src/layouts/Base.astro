@@ -324,6 +324,20 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
           if (a) sessionStorage.setItem(K, JSON.stringify({ href: location.pathname, title: document.querySelector('main h1')?.textContent?.trim() || document.title }));
         });
       } catch {}
+      // The other way (17 Dec): an article or story in the Tips of a tool page or the disc page: remember the tool page,
+      // so the article or story offers "← Back to: <tool name / project name>". Coming back forgets it again.
+      try {
+        const T = 'fishy-tip-back';
+        const d = JSON.parse(sessionStorage.getItem(T) || 'null');
+        if (d && d.href === location.pathname) sessionStorage.removeItem(T);
+        document.addEventListener('click', (e) => {
+          const a = (e.target as HTMLElement).closest?.('.tips a');
+          if (!a) return;
+          const disc = document.querySelector<HTMLInputElement>('input[data-name]');   // the disc page: the project name, or "Using multiple tools"
+          const title = disc ? (disc.value.trim() || 'Using multiple tools') : (document.querySelector('main h1')?.textContent?.trim() || document.title);
+          sessionStorage.setItem(T, JSON.stringify({ href: location.pathname, title }));
+        });
+      } catch {}
     </script>
 </body>
 </html>

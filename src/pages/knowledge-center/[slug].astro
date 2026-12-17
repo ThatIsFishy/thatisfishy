@@ -6,6 +6,7 @@ import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
 import NitrogenCycle from '../../components/NitrogenCycle.astro';
 import Related from '../../components/Related.astro';
+import ToolBack from '../../components/ToolBack.astro';
 import { getLabels, labelsOf, noticeOf, coverOf, colorOf, hasTextNotice, headOf, isMainPage } from '../../lib/content';
 
 export async function getStaticPaths() {
@@ -30,4 +31,5 @@ const H = headOf(entry.data, false);
     {/* Always the last block of the page: new modules go above this line. */}
     {!noticeOf(entry.data) && <Related kind="article" id={entry.id} labels={entry.data.labels} />}
   </div>
+  <ToolBack store="fishy-tip-back" />
 </Base>

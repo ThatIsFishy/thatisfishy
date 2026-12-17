@@ -9,6 +9,7 @@ import EntryHead from '../../components/EntryHead.astro';
 import MainText from '../../components/MainText.astro';
 import Related from '../../components/Related.astro';
 import StoryNav from '../../components/StoryNav.astro';
+import ToolBack from '../../components/ToolBack.astro';
 import { noticeOf, coverOf, hasTextNotice, headOf } from '../../lib/content';
 
 export async function getStaticPaths() {
@@ -45,4 +46,5 @@ const H = headOf(entry.data, false);
     {/* Always the last block of the page: new modules go above this line. */}
     {!noticeOf(entry.data) && <Related kind="story" id={entry.id} exclude={[prev?.id, next?.id].filter(Boolean) as string[]} />}
   </div>
+  <ToolBack store="fishy-tip-back" />
 </Base>

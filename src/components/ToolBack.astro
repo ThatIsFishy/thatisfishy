@@ -1,9 +1,13 @@
 ---
-// Tools: the floating "← Back to: <article or story>" at the bottom left of a tool page. It only shows when the
-// visitor came here through a tool card in an article or a story (see Base.astro). × closes it for good: it does
-// not come back on the other tool pages of this visit.
+// The floating "← Back to: …" at the bottom left, in the page colour. Two uses (see Base.astro for the saving):
+// - on a tool page (store "fishy-tool-back"): the visitor came through a tool card in an article or a story;
+// - on an article or story page (store "fishy-tip-back", 17 Dec): the visitor came through a tip on a tool page
+//   or the disc page.
+// × closes it for good: it does not come back on the other pages of this visit.
+interface Props { store?: 'fishy-tool-back' | 'fishy-tip-back' }
+const { store = 'fishy-tool-back' } = Astro.props;
 ---
-<div class="tool-back" data-toolback hidden>
+<div class="tool-back" data-toolback={store} hidden>
   <a href="/" data-toolback-link>← Back to: <b data-toolback-title></b></a>
   <button type="button" aria-label="Close" data-toolback-close>×</button>
 </div>
@@ -14,19 +18,18 @@
   .tool-back a { font: 500 .95rem/1.2 var(--head); color: var(--water); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tool-back a:hover b { text-decoration: underline; }
   .tool-back b { color: var(--ink); font-weight: 600; }
-  .tool-back button { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 0; background: var(--mint, #DDEFE4); color: var(--ink); font-size: 1.05rem; line-height: 1; cursor: pointer; }
+  .tool-back button { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 0; background: var(--mint, color-mix(in srgb, var(--water) 14%, var(--surface))); color: var(--ink); font-size: 1.05rem; line-height: 1; cursor: pointer; }
   @media print { .tool-back { display: none !important; } }
 </style>
 <script>
-  const KEY = 'fishy-tool-back';
-  try {
+  document.querySelectorAll<HTMLElement>('[data-toolback]').forEach((box) => { try {
+    const KEY = box.dataset.toolback!;
     const d = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-    const box = document.querySelector<HTMLElement>('[data-toolback]');
-    if (d && d.href && box) {
+    if (d && d.href && d.href !== location.pathname) {
       (box.querySelector('[data-toolback-link]') as HTMLAnchorElement).href = d.href;
       box.querySelector('[data-toolback-title]')!.textContent = d.title || 'the page you came from';
       box.hidden = false;
       box.querySelector('[data-toolback-close]')!.addEventListener('click', () => { box.hidden = true; try { sessionStorage.removeItem(KEY); } catch {} });
     }
-  } catch {}
+  } catch {} });
 </script>
