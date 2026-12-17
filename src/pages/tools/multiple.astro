@@ -47,7 +47,7 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
           </div>
           <p class="tl-filemsg" data-filemsg hidden></p>
           <div class="wb-again" data-again><button type="button" class="wb-again-btn">Start again</button></div>
-          <p class="note-ex">The file opens in Excel and LibreOffice Calc, and here again to continue. Your values stay in this browser. Nothing is sent to me.</p>
+          <p class="note-ex">The file opens in Excel and LibreOffice Calc, and here again to continue. Your file stays in this browser. Nothing is sent to me.</p>
         </div>
       </aside>
 
@@ -285,7 +285,17 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
     const n = st.chosen.length || 1; st.cur = ((Math.round(angle / (360 / n)) % n) + n) % n;
     place();
   });
-  const end = () => { if (x0 === null) return; x0 = null; view.classList.remove('drag'); ring.classList.remove('nod'); const n = st.chosen.length || 1, step = 360 / n; const k = Math.round(angle / step); angle = k * step; st.cur = ((k % n) + n) % n; save(st); place(); render(); };
+  const end = (e: PointerEvent) => {
+    if (x0 === null) return;
+    const click = e.type === 'pointerup' && Math.abs(e.clientX - x0) < 6;   // hardly moved: a click, not a drag
+    x0 = null; view.classList.remove('drag'); ring.classList.remove('nod'); const n = st.chosen.length || 1, step = 360 / n; const k = Math.round(angle / step); angle = k * step; st.cur = ((k % n) + n) % n; save(st); place(); render();
+    // clicking a folder (his idea, 17 Dec): the disc turns the short way until that folder is at the front
+    if (click) {
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest('.dz-dos')).find(Boolean);
+      const i = hit ? [...ring.querySelectorAll('.dz-dos')].indexOf(hit) : -1;
+      if (i >= 0 && i !== st.cur) go(i);
+    }
+  };
   view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
   addEventListener('resize', place);
 

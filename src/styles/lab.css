@@ -52,7 +52,7 @@
 .lab .note-ex { font-size: .85rem; color: var(--muted); font-style: italic; }
 
 /* units switch (Metric / Imperial) */
-.lab .units { display: inline-flex; border: 1.5px solid var(--water); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.lab .units { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1.5px solid var(--water); border-radius: 999px; overflow: hidden; background: var(--surface); }
 .lab .units button { border: 0; background: none; padding: .5rem 1rem; font: 500 .95rem/1 var(--head); color: var(--water); cursor: pointer; }
 .lab .units button[aria-pressed="true"] { background: var(--water); color: var(--surface); }
 /* the row under the heading: units on the left, the Tips switch on the right */
