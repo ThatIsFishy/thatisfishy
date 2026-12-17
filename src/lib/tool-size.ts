@@ -25,16 +25,16 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const ok = (x?: number) => typeof x === 'number' && isFinite(x) && x > 0;
 const L = (i: number) => String.fromCharCode(65 + i);   // corner letters A, B, C…
 
-type P = [number, number];
+export type P = [number, number];
 export type Tank = {
   shape: number; glass: boolean; missing: string[]; error?: string; bad: string[]; notes: string[]; short?: number;
   outer?: P[]; inner?: P[]; box?: number; inside?: number; water?: number; weight?: number;
 };
 
 // ---------- geometry ----------
-const area = (p: P[]) => { let a = 0; for (let i = 0; i < p.length; i++) { const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
+export const area = (p: P[]) => { let a = 0; for (let i = 0; i < p.length; i++) { const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
 // the shape moved inward by g on every side (each edge moved in, neighbouring edges intersected)
-function inset(poly: P[], g: number): P[] | null {
+export function inset(poly: P[], g: number): P[] | null {
   if (!(g > 0)) return poly;
   // drop repeated corners (a zero-length side has no direction)
   let p = poly.filter((q, i) => { const r = poly[(i + 1) % poly.length]; return Math.hypot(q[0] - r[0], q[1] - r[1]) > 1e-9; });

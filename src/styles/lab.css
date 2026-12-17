@@ -326,3 +326,42 @@ html.ps-open { overflow: hidden; }
 .lab .sz-key { margin: .3rem 0 0; display: flex; align-items: center; justify-content: center; gap: .45rem; font-size: .84rem; color: var(--muted); }
 .lab .sz-key[hidden] { display: none; }
 .lab .sz-dash { flex: none; width: 1.6rem; border-top: 1.5px dashed var(--water); }
+
+/* ===== SUBSTRATE (his design, 17 Dec, step 1; src/lib/tool-substrate.ts) ===== */
+.lab .ss-tank-line { margin: 0 0 .8rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.lab .ss-tank-line.ss-need { color: var(--muted); font-style: italic; }
+.lab .ss-from { color: var(--muted); font-size: .85rem; }
+.lab .ss-tank { margin: 0 0 1.2rem; padding: 1rem; border: 1.5px dashed var(--line); border-radius: 8px; }
+.lab .ss-tank .tl-name { font-size: 1.1rem; }
+.lab .ss-layers { display: grid; gap: .9rem; margin: 0 0 .8rem; }
+.lab .ss-layer-card { border: 1px solid var(--line); border-left: 6px solid var(--lc); border-radius: 6px; padding: .7rem .8rem .8rem; background: var(--surface); display: grid; gap: .6rem; }
+.lab .ss-layer-card header { display: flex; align-items: center; gap: .5rem; }
+.lab .ss-layer-card header b { font: 600 1rem var(--head); }
+.lab .ss-layer-card header > span:not(.sz-tools) { color: var(--muted); font-size: .85rem; }
+.lab .ss-layer-card header .sz-tools { margin-left: auto; }
+.lab .ss-layer-card select { width: 100%; font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.lab .ss-surf { display: flex; flex-wrap: wrap; gap: .35rem; }
+.lab .ss-surf .sz-mini[aria-pressed="true"] { background: var(--water); color: var(--surface); }
+.lab .ss-mids summary { cursor: pointer; font-size: .88rem; color: var(--water); margin: .2rem 0 .5rem; }
+.lab .ss-views { display: flex; gap: .3rem; justify-content: center; margin: 0 0 .3rem; }
+.lab .ss-views .sz-mini { padding: .3rem .6rem; }
+.lab .ss-sidebox { cursor: grab; touch-action: pan-y; user-select: none; }
+.lab .ss-sidebox.ss-turning { cursor: grabbing; }
+.lab .ss-sidebox.ss-lift { cursor: ns-resize; }
+.lab .ss-side { display: block; width: 100%; height: auto; }
+
+.lab svg .ss-tankbox { fill: none; stroke: var(--water); stroke-width: 2; }
+.lab svg .ss-glass { fill: color-mix(in srgb, var(--water) 25%, transparent); }
+.lab svg .ss-water { fill: color-mix(in srgb, #4fa3d9 14%, transparent); }
+.lab svg .ss-wline { stroke: #3B8BD4; stroke-width: 1.4; stroke-dasharray: 6 4; }
+.lab svg .ss-layer { stroke: none; opacity: .9; }
+.lab svg .ss-topline { fill: none; stroke: var(--ink); stroke-width: 1.2; opacity: .55; cursor: ns-resize; }
+.lab svg .ss-topline:hover { stroke-width: 3; opacity: .9; }
+.lab svg .ss-small { font: 600 11px var(--head); fill: var(--ink); }
+.lab svg .ss-front { font: 600 11px var(--head); fill: var(--muted); }
+.lab svg .ss-look { stroke: #E0A21B; stroke-width: 2; }
+.lab svg .ss-arrhead { fill: #E0A21B; }
+.lab svg .ss-eye { fill: #E0A21B; }
+.lab svg .ss-pt { fill: var(--water); }
+.lab svg .ss-behind { opacity: .38; }
+.lab .ss-typerow { grid-template-columns: minmax(0, 1fr); }

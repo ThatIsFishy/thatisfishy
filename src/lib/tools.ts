@@ -7,6 +7,7 @@
 //   The final formulas follow the owner's spreadsheet (fish.ods); every tool is checked before it is added.
 
 import { renderSize, tankCalc, SHAPES } from './tool-size';
+import { renderSubstrate, subCalc, TYPES as SUBTYPES } from './tool-substrate';
 export type Kind = 'len' | 'thick' | 'temp' | 'vol' | 'mass' | 'conc' | 'pow' | 'pct' | 'flow' | 'num';
 export type Unit = 'm' | 'i';
 type UnitDef = { m: string; i: string; to: (v: number) => number; from: (v: number) => number; dm: number; di: number };
@@ -60,6 +61,19 @@ export const TOOLDEFS: Record<string, ToolDef> = {
       ['Water volume', fmt('vol', t.water ?? null, u), true],
     ]; },
   },
+  // Substrate (his design, 17 Dec, step 1): its own card in src/lib/tool-substrate.ts
+  substrate: {
+    inputs: [],
+    results: (v) => { const S = subCalc(v); return S.litres === undefined ? [] : [
+      { label: 'Substrate', value: S.litres, kind: 'vol' as Kind }, { label: 'Dry weight (about)', value: S.dry!, kind: 'mass' as Kind }, { label: 'Wet weight (about)', value: S.wet!, kind: 'mass' as Kind },
+      ...(S.waterLeft !== undefined ? [{ label: 'Total water in the tank (swimming space + water in the substrate)', value: S.waterLeft, kind: 'vol' as Kind }, { label: 'Swimming space for the fish (about)', value: S.swim!, kind: 'vol' as Kind }] : []),
+    ]; },
+    summary: (v, u) => { const S = subCalc(v, u); return [
+      ['Layers', S.layers.map((L) => SUBTYPES[L.type].name.toLowerCase()).join(', ')],
+      ['Substrate', fmt('vol', S.litres ?? null, u), true],
+      ['Dry weight', fmt('mass', S.dry ?? null, u)],
+    ]; },
+  },
   ...SAMPLES(),
 };
 export const READY = Object.keys(TOOLDEFS);
@@ -86,9 +100,6 @@ function SAMPLES(): Record<string, ToolDef> {
     return t > 0 ? t : null;
   };
   return {
-    substrate: { sample: true, inputs: [size[0], size[1], { k: 'subD', label: 'Depth', kind: 'len' }],
-      results: (v) => [r('Substrate', subL(v), 'vol'), r('About (aqua soil, ~1 kg/L)', subL(v), 'mass')],
-      summary: (v, u) => [['Depth', fmt('len', v.subD, u)], ['Substrate', fmt('vol', subL(v), u), true]] },
     'water-change': { sample: true, inputs: [...size, { k: 'no3', label: 'Nitrate now', kind: 'conc' }, { k: 'no3t', label: 'Nitrate target', kind: 'conc' }],
       results: (v) => { const p = pct(v), L = volume(v); return [r('Change', p, 'pct'), r('That is', p != null && L != null ? (L * p) / 100 : null, 'vol')]; },
       summary: (v, u) => { const p = pct(v), L = volume(v); return [['Nitrate', has(v.no3, v.no3t) ? `${num(v.no3!)} → ${num(v.no3t!)} mg/l` : '–'], ['Change', fmt('vol', p != null && L != null ? (L * p) / 100 : null, u), true]]; } },
@@ -176,6 +187,7 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export type ToolCtx = { strip?: string; redraw?: () => void };
 export function renderTool(box: HTMLElement, id: string, st: Store, name: string, onChange: () => void, numbered = false, ctx: ToolCtx = {}) {
   if (id === 'size') return renderSize(box, st, name, onChange, ctx);   // Tank size has its own card
+  if (id === 'substrate') return renderSubstrate(box, st, name, onChange, ctx);
   const t = TOOLDEFS[id];
   if (!t) { box.innerHTML = `${numbered ? '' : `<h2 class="tl-name">${esc(name)}</h2>`}<p class="tl-soon-text">This tool is coming soon.</p>`; return; }
   // (a tool that is coming soon cannot be chosen any more, see "Choose your tools"; this only shows for old saved projects)
