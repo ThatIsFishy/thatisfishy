@@ -36,11 +36,33 @@ const area = (p: P[]) => { let a = 0; for (let i = 0; i < p.length; i++) { const
 // the shape moved inward by g on every side (each edge moved in, neighbouring edges intersected)
 function inset(poly: P[], g: number): P[] | null {
   if (!(g > 0)) return poly;
-  const p = area(poly) < 0 ? [...poly].reverse() : poly;   // counter-clockwise in maths terms
-  const n = p.length, lines: [P, P][] = [];
+  // drop repeated corners (a zero-length side has no direction)
+  let p = poly.filter((q, i) => { const r = poly[(i + 1) % poly.length]; return Math.hypot(q[0] - r[0], q[1] - r[1]) > 1e-9; });
+  if (area(p) < 0) p = [...p].reverse();   // counter-clockwise in maths terms: the inside is on the left of every side
+  const n = p.length;
+  const convex = p.every((q, i) => { const a = p[(i + n - 1) % n], b = p[(i + 1) % n]; return (q[0] - a[0]) * (b[1] - q[1]) - (q[1] - a[1]) * (b[0] - q[0]) >= -1e-9; });
+  if (convex) {
+    // a convex tank (all shapes except some custom ones): the inside is what is left after cutting a strip of
+    // glass off along every side. Exact, also for curved fronts where small sides disappear.
+    let out: P[] = p;
+    for (let i = 0; i < n && out.length; i++) {
+      const a = p[i], b = p[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      const nx = -dy / len, ny = dx / len, c = (a[0] + nx * g) * nx + (a[1] + ny * g) * ny;   // keep points with (x, y)·n ≥ c
+      const side = (q: P) => q[0] * nx + q[1] * ny - c, next: P[] = [];
+      out.forEach((q, j) => {
+        const r = out[(j + 1) % out.length], sq = side(q), sr = side(r);
+        if (sq >= 0) next.push(q);
+        if ((sq >= 0) !== (sr >= 0)) { const t = sq / (sq - sr); next.push([q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t]); }
+      });
+      out = next;
+    }
+    return out.length >= 3 && area(out) > 1e-6 ? out : null;   // nothing left: the glass is thicker than the tank
+  }
+  // a custom tank with an inward corner: every side moved in, neighbouring sides meet again
+  const lines: [P, P][] = [];
   for (let i = 0; i < n; i++) {
-    const a = p[i], b = p[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len * g, ny = dx / len * g;   // inward for this orientation
+    const a = p[i], b = p[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    const nx = -dy / len * g, ny = dx / len * g;
     lines.push([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny]]);
   }
   const out: P[] = [];
@@ -51,8 +73,9 @@ function inset(poly: P[], g: number): P[] | null {
     const t = ((p1[0] - p3[0]) * (p3[1] - p4[1]) - (p1[1] - p3[1]) * (p3[0] - p4[0])) / d;
     out.push([p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])]);
   }
-  const a = area(out);
-  return a > 0 && a < area(p) ? out : null;   // the glass is thicker than the tank: no inside left
+  // every side must still point the same way as before (otherwise the glass has closed it off)
+  const okDir = out.every((q, i) => { const r = out[(i + 1) % n], a = p[i], b = p[(i + 1) % n]; return (r[0] - q[0]) * (b[0] - a[0]) + (r[1] - q[1]) * (b[1] - a[1]) > 0; });
+  return okDir && area(out) > 1e-6 ? out : null;
 }
 const arc = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, steps = 40): P[] =>
   Array.from({ length: steps + 1 }, (_, i) => { const t = a0 + ((a1 - a0) * i) / steps; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)] as P; });
@@ -139,7 +162,8 @@ export function tankCalc(v: Values, u: Unit = 'm'): Tank {
   if (!(typeof v.lvl === 'number' && v.lvl >= 0)) t.notes.push('"Empty space above the water" is missing, so the tank is counted as filled to the top edge: the real water volume may be a bit smaller.');
   const inner = inset(outer, gS), hi = H - gB, hw = hi - lvl;
   if (!inner) {   // the side glass leaves no inside: find the thickest side glass that still fits
-    let lo = 0, hi2 = gS; for (let k = 0; k < 30; k++) { const m = (lo + hi2) / 2; if (inset(outer, m)) lo = m; else hi2 = m; }
+    const span = Math.max(...outer.map((q) => q[0])) - Math.min(...outer.map((q) => q[0])) + Math.max(...outer.map((q) => q[1])) - Math.min(...outer.map((q) => q[1]));
+    let lo = 0, hi2 = span; for (let k = 0; k < 40; k++) { const m = (lo + hi2) / 2; if (inset(outer, m)) lo = m; else hi2 = m; }
     t.bad.push('gS'); t.error = `Uhh… Fish need some space to swim. The "Side glass" is too thick: it must be thinner than ${num(show('thick', lo * 10, u))} ${UNITS.thick[u]}.`; return t;
   }
   if (hi <= 0) { t.bad.push('gB'); t.error = `This must be a very expensive glass block. Let the fish swim and make the "Bottom glass" thinner than the "Height" (${num(show('thick', H * 10, u))} ${UNITS.thick[u]}).`; return t; }
