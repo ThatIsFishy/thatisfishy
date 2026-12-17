@@ -1,6 +1,6 @@
 ---
 title: Tank size
-line: 'The volume of your tank from its length, width and height.'
+line: The volume of your tank from its length, width and height.
 intro: ''
 description: ''
 position: 10
@@ -11,4 +11,8 @@ tips:
   - kind: note
     text: 'You never fill a tank to the very top: the real amount of water is a bit less.'
     colour: yellow
+  - kind: article
+    article: title-notice
+  - kind: story
+    story: 2026-11-17-planning-the-first-tank
 ---
