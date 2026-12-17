@@ -29,7 +29,7 @@ It sounds backwards, but a small tank is harder to keep than a medium one.
 
 ## Why bigger is easier
 
-In a small volume of water, one mistake changes the chemistry quickly. A bit too much food, one dead snail, a missed water change, and the readings jump. A larger tank dilutes mistakes, so conditions change slowly and you have time to react.
+In a small volume of water, one mistake changes the chemistry quickly. A bit too much food, one dead snail, a missed water change, and the readings jump. {{tool:fertiliser}}A larger tank dilutes mistakes, so conditions change slowly and you have time to react.
 
 ![{middle, full, own} Photo description](/images/uploads/sample-tank-1.svg)
 
