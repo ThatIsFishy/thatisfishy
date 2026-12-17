@@ -1,8 +1,8 @@
 ---
 title: Substrate
-line: 'How much soil or sand for the depth you want.'
+line: How much soil or sand for the depth you want.
 intro: ''
 description: ''
-position: 30
+position: 15
 tips: []
 ---
