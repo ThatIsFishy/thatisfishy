@@ -15,5 +15,10 @@ export function setupTop(st: Store, onUnit: () => void) {
   sw?.addEventListener('click', () => { open = !open; try { localStorage.setItem(TIPS_KEY, open ? 'open' : 'closed'); } catch {} set(); });
   set();
   requestAnimationFrame(() => requestAnimationFrame(() => sw?.classList.remove('init')));   // no swim on page load
+  // Phones and narrow screens (his choice, 17 Dec): no gourami switch; the Tips are a card that folds open and
+  // closed with its title bar, closed at the start (lab.css, max-width 70rem)
+  document.querySelectorAll<HTMLButtonElement>('[data-tipsbar]').forEach((b) => b.addEventListener('click', () => {
+    const t = b.closest('.tips')!; t.classList.toggle('open'); b.setAttribute('aria-expanded', String(t.classList.contains('open')));
+  }));
 }
 export { load };

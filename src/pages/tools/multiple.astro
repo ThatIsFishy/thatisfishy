@@ -34,7 +34,7 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
     <ToolTop />
 
     <div class="tl-cols">
-      <!-- LEFT: Your project (phones: a bar that opens, like "On this page") -->
+      <!-- LEFT: Your project (phones: a card that folds open, closed at the start) -->
       <aside class="dz-sum board" data-sum>
         <button class="dz-sum-bar" type="button" aria-expanded="false" data-sumbar><span data-barname>Your project</span><span aria-hidden="true">▾</span></button>
         <div class="dz-sum-body">
@@ -73,6 +73,7 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
       <div class="dz-right" data-sidezone>
       <div class="fl-side" data-side aria-label="Notes at the side"></div>
       <aside class="tips board" aria-label="Tips">
+        <button class="tips-bar" type="button" aria-expanded="false" data-tipsbar><span>Tips</span><span aria-hidden="true">▾</span></button>
         <h2>Tips</h2>
         <p class="tip-for" data-tipfor></p>
         {tools.map((t) => <div class="dz-tipset" data-tips-for={t.id} hidden><ToolTips tips={t.data.tips} /></div>)}
@@ -160,15 +161,26 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
   /* the open tool */
   .dz-panel { padding: 1.3rem 1.2rem 1.1rem; }
   .dz-panel :global(.shared) { font-size: .85rem; color: var(--muted); margin: .8rem 0 0; }
+  /* PHONES and narrow screens (his layout, 17 Dec), one column from the top: Choose your tools, Your project
+     (folded card, closed at the start), Tips (folded card, closed), the disc (finger or tap; no arrows), the open tool */
   @media (max-width: 70rem) {
-    .dz-sum { position: sticky; top: var(--top-h, 4rem); z-index: 3; padding: 0 0 .4rem; }
-    .dz-sum-bar { display: flex; justify-content: space-between; width: 100%; padding: .6rem 1rem; border: 0; background: none; font: 700 1.5rem/1 var(--hand); color: var(--wb-green); cursor: pointer; }
-    .dz-sum-body { display: none; padding: 0 1rem 1rem; max-height: 60vh; overflow: auto; }
+    .dz-main, .dz-right { display: contents; }
+    .dz-choose { order: 1; }
+    .dz-sum { order: 2; position: relative; top: 0; padding: 0; }
+    .dz-right :global(.tips) { order: 3; }
+    .dz-stage { order: 4; height: 270px; margin: .4rem 0 0; }
+    .dz-panel { order: 5; }
+    .dz-right :global(.fl-side) { display: none; }
+    .dz-sum-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: .6rem 1rem; border: 0; background: none; font: 700 1.5rem/1 var(--hand); color: var(--wb-green); cursor: pointer; }
+    .dz-sum-bar span[aria-hidden] { transition: transform .15s; }
+    .dz-sum.open .dz-sum-bar span[aria-hidden] { transform: rotate(180deg); }
+    .dz-sum-body { display: none; padding: 0 1rem 1rem; }
     .dz-sum.open .dz-sum-body { display: block; }
-    .dz-sum .dz-sum-h { display: none; }
-    .dz-stage { height: 270px; }
-    .dz-right { position: static; }
-    .dz-arrow :global(svg) { width: 42px; height: 42px; }
+    /* open: the editable project name takes the place of the bar's text (no double title); ▲ closes it */
+    .dz-sum.open .dz-sum-bar span[data-barname] { visibility: hidden; }
+    .dz-sum .dz-sum-h { position: relative; z-index: 1; margin: -2.55rem 2.2rem .8rem 0; }
+    .dz-sum .wb-name { font-size: 1.5rem; }
+    .dz-arrow { display: none; }
   }
 </style>
 

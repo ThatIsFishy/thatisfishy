@@ -112,11 +112,22 @@
    Closing the tips keeps their space empty, so the tool never changes size or place. */
 .lab .tl-cols { display: grid; grid-template-columns: 16rem minmax(0, 1fr) 16rem; gap: 1.6rem; align-items: start; }
 .lab .tl-cols.no-tips .tips { visibility: hidden; }
+.lab .tips-bar { display: none; }
+/* PHONES and narrow screens (his layout, 17 Dec): one column; the Tips are a foldable card (closed at the start)
+   right ABOVE the tool (Pick a tool) or right below Your project (Plan a project); no gourami switch */
 @media (max-width: 70rem) {
-  .lab .tl-cols { grid-template-columns: 1fr; gap: 1rem; }
+  .lab .tl-cols { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .lab .tl-edge { display: none; }
-  .lab .tl-cols .tips { position: relative; top: 0; }
-  .lab .tl-cols.no-tips .tips { display: none; }
+  .lab .tl-cols .tips, .lab .tl-cols.no-tips .tips { display: block; visibility: visible; position: relative; top: 0; padding: 0; }
+  .lab .gswitch { display: none; }
+  .lab .tips-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: .6rem 1rem; border: 0; background: none; font: 700 1.5rem/1 var(--hand); color: var(--wb-green); cursor: pointer; }
+  .lab .tips > :not(.tips-bar) { display: none; }
+  .lab .tips.open > :not(.tips-bar):not([hidden]) { display: block; }
+  .lab .tips.open { padding: 0 1rem 1rem; }
+  .lab .tips.open .tips-bar { margin: 0 -1rem; width: calc(100% + 2rem); }
+  .lab .tl-cols .tips > h2 { display: none !important; }   /* the bar already says Tips */
+  .lab .tips-bar [aria-hidden] { transition: transform .15s; }
+  .lab .tips.open .tips-bar [aria-hidden] { transform: rotate(180deg); }
 }
 /* the round bubble buttons (arrows) */
 .lab .bub-btn { padding: 0; border: 0; background: none; cursor: pointer; color: var(--water); }

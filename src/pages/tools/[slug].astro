@@ -49,6 +49,7 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
         <p class="note-ex tp-privacy">Your values stay here. Nothing is sent to me.</p>
       </div>
       <aside class="tips board" aria-label="Tips">
+        <button class="tips-bar" type="button" aria-expanded="false" data-tipsbar><span>Tips</span><span aria-hidden="true">▾</span></button>
         <h2>Tips</h2>
         <p class="tip-for">For {tool.data.title}</p>
         <ToolTips tips={tool.data.tips} />
@@ -71,6 +72,7 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
   .tp-privacy { text-align: center; }
   .tp-files { margin: 1.2rem 0 0; }
   .tp-panel { padding: 1.3rem 1.2rem 1.1rem; }
+  @media (max-width: 70rem) { .tp :global(.tips) { order: -1; } }   /* phones: the folded Tips above the tool */
 </style>
 
 <script>
