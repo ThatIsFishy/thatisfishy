@@ -167,8 +167,15 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
   let out = `<path d="${path(f.outer)}" class="sz-outer"/><path d="${path(f.inner)}" fill="${TYPES[topL.type].colour}" opacity=".55" stroke="none"/>`;
   // where the side view looks from: an eye at the edge
   const C: P = [(minx + maxx) / 2, (miny + maxy) / 2], c2 = T(C), a = (view * Math.PI) / 180, dx = Math.sin(a), dy = Math.cos(a);
-  const ext = Math.max(...pts.map((q) => { const p = T(q); return (p[0] - c2[0]) * dx + (p[1] - c2[1]) * dy; })) + 14;
-  const eye: P = [c2[0] + dx * ext, c2[1] + dy * ext];
+  let hit = 0;   // how far the wall is from the middle in this direction (screen pixels)
+  const sp = pts.map(T);
+  for (let i = 0; i < sp.length; i++) {
+    const p1 = sp[i], p2 = sp[(i + 1) % sp.length], ex = p2[0] - p1[0], ey = p2[1] - p1[1], den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const tt = ((p1[0] - c2[0]) * ey - (p1[1] - c2[1]) * ex) / den, uu = ((p1[0] - c2[0]) * dy - (p1[1] - c2[1]) * dx) / den;
+    if (tt > 0 && uu >= -1e-9 && uu <= 1 + 1e-9) hit = Math.max(hit, tt);
+  }
+  const eye: P = [c2[0] + dx * (hit + 16), c2[1] + dy * (hit + 16)];
   out += `<line x1="${eye[0].toFixed(1)}" y1="${eye[1].toFixed(1)}" x2="${(eye[0] - dx * 18).toFixed(1)}" y2="${(eye[1] - dy * 18).toFixed(1)}" class="ss-look" marker-end="url(#ss-arr)"/><circle cx="${eye[0].toFixed(1)}" cy="${eye[1].toFixed(1)}" r="5" class="ss-eye"><title>You look from here</title></circle>`;
   // "Front" at the front
   const fr = T([C[0] + f.dir[0] * ((f.hi - f.lo) / 2 - 12 / k), C[1] + f.dir[1] * ((f.hi - f.lo) / 2 - 12 / k)]);   // "Front" just inside the front glass
@@ -183,18 +190,25 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
   }
   return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from above"><defs><marker id="ss-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="ss-arrhead"/></marker></defs>${out}</svg>`;
 }
-// the side view: for each step along the view, the highest top of every layer (what you see through the glass)
-type Side = { svg: string; scale: number; base: number; u0: number; tops: number[][]; uMin: number; uMax: number };
+// the side view: for each step along the view, what touches the glass on that side (solid) and the highest part of
+// each layer further back (pale). The scale is the same from every side, so the tank never changes size while turning.
+// HANDLES (round dots) show exactly what can be dragged: a slope's back and front, each corner of an own shape,
+// the centre / wall of a cylinder; dragging the layer's top line itself moves the whole layer.
+type Handle = { layer: number; keys: string[]; label: string; x: number; y: number };
+type Side = { svg: string; scale: number; handles: Handle[] };
 function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
-  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, Hh = 250, padX = 40, padTop = 22, padBot = 30;
+  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, Hh = 250, padX = 44, padTop = 22, padBot = 30;
   const a = (view * Math.PI) / 180, ax: P = [Math.cos(a), -Math.sin(a)];   // the screen's "right" on the floor
   const pu = f.outer.map((q) => q[0] * ax[0] + q[1] * ax[1]), uMin = Math.min(...pu), uMax = Math.max(...pu);
-  const k = Math.min((W - 2 * padX) / (uMax - uMin || 1), (Hh - padTop - padBot) / (H || 1));
-  const X = (uu: number) => padX + (uu - uMin) * k + ((W - 2 * padX) - (uMax - uMin) * k) / 2, base = Hh - padBot, Y = (z: number) => base - z * k;
+  // the widest the tank can look from any side (its longest diagonal) sets the scale once
+  let span = 0; for (const p of f.outer) for (const q of f.outer) span = Math.max(span, Math.hypot(p[0] - q[0], p[1] - q[1]));
+  const k = Math.min((W - 2 * padX) / (span || 1), (Hh - padTop - padBot) / (H || 1));
+  const X = (uu: number) => W / 2 + (uu - (uMin + uMax) / 2) * k, base = Hh - padBot, Y = (z: number) => base - z * k;
   const bins = 90, tops = S.layers.map(() => new Array(bins + 1).fill(-1));
   const near = S.layers.map(() => new Array(bins + 1).fill(-1)), nearD = new Array(bins + 1).fill(-Infinity);
   const toward: P = [Math.sin(a), Math.cos(a)];   // from the tank towards the viewer
   const fns = S.layers.map((L) => thicknessFn(f, v, L));
+  const zAt = (q: P, kk: number) => { let z = gB; for (let j = 0; j <= kk; j++) z += Math.max(0, fns[j] ? fns[j]!(q) : 0); return z; };
   if (fns.every(Boolean)) {
     const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 160;
@@ -209,25 +223,50 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   }
   let out = `<rect x="${X(uMin)}" y="${Y(H)}" width="${(uMax - uMin) * k}" height="${H * k}" class="ss-tankbox"/>`;
   if (gB > 0) out += `<rect x="${X(uMin)}" y="${Y(gB)}" width="${(uMax - uMin) * k}" height="${gB * k}" class="ss-glass"/>`;
-  if (S.hw !== undefined && S.hw > 0) { const wy = Y(gB + S.hw); out += `<rect x="${X(uMin)}" y="${wy}" width="${(uMax - uMin) * k}" height="${(S.hw) * k}" class="ss-water"/><line x1="${X(uMin)}" y1="${wy}" x2="${X(uMax)}" y2="${wy}" class="ss-wline"/><text x="${X(uMax) + 4}" y="${wy}" class="ss-small" dominant-baseline="central">Water</text>`; }
-  // layers from the top one down, so the lower ones paint over the gaps of the upper ones
+  if (S.hw !== undefined && S.hw > 0) { const wy = Y(gB + S.hw); out += `<rect x="${X(uMin)}" y="${wy}" width="${(uMax - uMin) * k}" height="${S.hw * k}" class="ss-water"/><line x1="${X(uMin)}" y1="${wy}" x2="${X(uMax)}" y2="${wy}" class="ss-wline"/><text x="${X(uMax) + 4}" y="${wy}" class="ss-small" dominant-baseline="central">Water</text>`; }
   const prof = (arr: number[]) => arr.map((z, b) => (z < 0 ? null : [X(uMin + ((uMax - uMin) * b) / bins), Y(z)] as P)).filter(Boolean) as P[];
   const band = (arr: number[], kk: number, cls: string) => { const p = prof(arr); if (p.length < 2) return '';
     return `<path d="M${p[0][0]} ${Y(gB)}L${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}L${p[p.length - 1][0]} ${Y(gB)}Z" fill="${TYPES[S.layers[kk].type].colour}" class="${cls}"/>`; };
-  // behind: the highest part of each layer further back (paler); in front: what touches the glass on this side
   for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(tops[kk], kk, 'ss-layer ss-behind');
   for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, 'ss-layer');
-  for (let kk = S.layers.length - 1; kk >= 0; kk--) { const p = prof(near[kk]); if (p.length > 1) out += `<path d="M${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-topline" data-drag="${kk}"/>`; }
-  // the thickness of every layer at both ends of the view
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) { const p = prof(near[kk]); if (p.length > 1) out += `<path d="M${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-topline" data-drag="${kk}"><title>Layer ${kk + 1}: drag to move the whole layer up or down</title></path>`; }
+  // the thickness of every layer at both ends of the view (with the unit on the top label)
   S.layers.forEach((L, kk) => {
     const t = near[kk], below = kk ? near[kk - 1] : t.map(() => gB);
     const ends = [t.findIndex((z) => z >= 0), t.length - 1 - [...t].reverse().findIndex((z) => z >= 0)];
-    ends.forEach((b, e) => { if (b < 0 || b >= t.length) return; const th = t[b] - (below[b] < 0 ? gB : below[b]); if (th <= 0.05) return;
-      const yy = Y((t[b] + (below[b] < 0 ? gB : below[b])) / 2), xx = e ? X(uMax) + 4 : X(uMin) - 4;
-      out += `<text x="${xx}" y="${yy}" class="ss-small" text-anchor="${e ? 'start' : 'end'}" dominant-baseline="central">${num(show('len', th, u))}</text>`; });
+    ends.forEach((b, e) => { if (b < 0 || b >= t.length) return; const lo = below[b] < 0 ? gB : below[b], th = t[b] - lo; if (th <= 0.05) return;
+      const yy = Y((t[b] + lo) / 2), xx = e ? X(uMax) + 4 : X(uMin) - 4;
+      out += `<text x="${xx}" y="${yy}" class="ss-small" text-anchor="${e ? 'start' : 'end'}" dominant-baseline="central">${num(show('len', th, u))}${kk === S.layers.length - 1 ? ` ${UNITS.len[u]}` : ''}</text>`; });
   });
-  out += `<text x="${(X(uMin) + X(uMax)) / 2}" y="${base + 18}" class="ss-small" text-anchor="middle">Height ${num(show('len', H, u))} ${UNITS.len[u]} · ${viewName(view)}</text>`;
-  return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side" class="ss-side">${out}</svg>`, scale: k, base, u0: uMin, tops, uMin, uMax };
+  // the handles
+  const handles: Handle[] = [];
+  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk]) return; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); };
+  const ctr: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
+  S.layers.forEach((L, kk) => {
+    const i = L.i;
+    if (f.shape === 2) {
+      if (L.surf === 1) { at(ctr, kk, [`s${i}c`], `Layer ${kk + 1}: depth in the centre`); const w: P = [ctr[0] + toward[0] * f.R! * 0.98, ctr[1] + toward[1] * f.R! * 0.98]; at(w, kk, [`s${i}w`], `Layer ${kk + 1}: depth at the wall`); }
+      if (L.surf === 2) { at([0, -f.R! * 0.98], kk, [`s${i}b`], `Layer ${kk + 1}: depth at the back`); at([0, f.R! * 0.98], kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`); }
+      return;
+    }
+    if (L.surf === 1) {
+      const pr = (q: P) => q[0] * f.dir[0] + q[1] * f.dir[1], c = pr(ctr);
+      const back: P = [ctr[0] + f.dir[0] * (f.lo - c) * 0.98, ctr[1] + f.dir[1] * (f.lo - c) * 0.98], front: P = [ctr[0] + f.dir[0] * (f.hi - c) * 0.98, ctr[1] + f.dir[1] * (f.hi - c) * 0.98];
+      at(back, kk, [`s${i}b`], `Layer ${kk + 1}: depth at the back`); at(front, kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`);
+    }
+    if (L.surf === 2) {
+      const n = f.keys.length;
+      f.keys.forEach((q, j) => {
+        const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97];
+        at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`);
+        if (has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`); }
+      });
+    }
+  });
+  // nearer handles drawn last (on top); the ones hidden behind come forward when you walk around
+  handles.forEach((h, hi) => { out += `<circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="6" class="ss-handle" data-handle="${hi}" style="--lc:${TYPES[S.layers[h.layer].type].colour}"><title>${esc(h.label)}: drag up or down</title></circle>`; });
+  out += `<text x="${W / 2}" y="${base + 18}" class="ss-small" text-anchor="middle">Height ${num(show('len', H, u))} ${UNITS.len[u]} · ${viewName(view)}</text>`;
+  return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side" class="ss-side">${out}</svg>`, scale: k, handles };
 }
 const viewName = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; return d < 23 || d >= 338 ? 'seen from the front' : d < 68 ? 'from the front right' : d < 113 ? 'from the right' : d < 158 ? 'from the back right' : d < 203 ? 'from the back' : d < 248 ? 'from the back left' : d < 293 ? 'from the left' : 'from the front left'; };
 
@@ -264,8 +303,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       <button type="button" class="sz-mini" data-ladd>+ Add a layer</button>
       <p class="sz-legend"><span class="sz-star">*</span> Needed for the result.</p></div>
     <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption><div data-top></div></figure>
-      <figure class="sz-draw"><figcaption>Seen from the side</figcaption><div class="ss-views" role="group" aria-label="Turn the side view">${['Front', 'Right', 'Back', 'Left'].map((n, i) => `<button type="button" class="sz-mini" data-view="${i * 90}">${n}</button>`).join('')}</div><div class="ss-sidebox" data-side></div><p class="sz-hint">Drag the drawing sideways to walk around the tank. Drag the top line of a layer up or down to change its depth.</p></figure>` : ''}</div></div>
-    <div class="tl-out" data-out></div><div class="sz-notes" data-notes></div>`;
+      <figure class="sz-draw"><figcaption>Seen from the side</figcaption><div class="ss-views" role="group" aria-label="Turn the side view">${['Front', 'Right', 'Back', 'Left'].map((n, i) => `<button type="button" class="sz-mini" data-view="${i * 90}">${n}</button>`).join('')}</div><div class="ss-sidebox" data-side></div><p class="sz-hint" data-shint aria-live="polite"></p></figure>` : ''}</div></div>
+    <div class="tl-out" data-sout></div><div class="sz-notes" data-snotes></div>`;
 
   // the tank (Tank size's own boxes, shared values)
   const tankBox = box.querySelector<HTMLElement>('[data-tank]')!;
@@ -279,7 +318,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const tw = box.querySelector<HTMLElement>('[data-tw]'); if (tw) tw.textContent = fmt('vol', S.water ?? null, uu);
     const top = box.querySelector<HTMLElement>('[data-top]'); if (top && S.floor) top.innerHTML = topSvg(S, v, VIEW, SEL, uu);
     const sd = box.querySelector<HTMLElement>('[data-side]'); if (sd && S.floor) { side = sideSvg(S, v, VIEW, uu); sd.innerHTML = side.svg; }
-    const out = box.querySelector<HTMLElement>('[data-out]')!, notes = box.querySelector<HTMLElement>('[data-notes]')!;
+    const out = box.querySelector<HTMLElement>('[data-sout]')!, notes = box.querySelector<HTMLElement>('[data-snotes]')!;
     if (!S.tankOk) { out.innerHTML = '<p class="sz-need">I do not like guessing. Please fill in your tank first.</p>'; notes.innerHTML = ''; return; }
     if (S.missing.length) { out.innerHTML = `<p class="sz-need">I do not like guessing. Please fill in ${S.missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}.</p>`; notes.innerHTML = ''; return; }
     const row = (a: string, b: string, main = false) => `<p${main ? ' class="sz-main"' : ''}><span>${a}</span><b>${b}</b></p>`;
@@ -309,35 +348,34 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLButtonElement>('[data-ldel]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldel!; KEYS(i).forEach((k) => delete v[k]); for (let k = i + 1; k < n; k++) moveLayer(k, k - 1); v.sN = n - 1; SEL = 0; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.addEventListener('click', () => { VIEW = +b.dataset.view!; update(); }));
 
-  // the side view: drag sideways = walk around the tank; drag a layer's top line = change its depth
-  const sideBox = box.querySelector<HTMLElement>('[data-side]');
+  // the side view: drag sideways = walk around the tank; a dot = that depth only; a layer's top line = the whole layer
+  const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');
   if (sideBox) {
-    let mode: 'turn' | 'depth' | null = null, x0 = 0, y0 = 0, v0 = 0, layer = 0, start: Values = {};
+    let mode: 'turn' | 'move' | null = null, x0 = 0, y0 = 0, v0 = 0, keys: string[] = [], start: Values = {}, what = '';
+    const say = (t: string) => { if (hint) hint.textContent = t; };
+    const idle = 'Drag the drawing sideways to walk around the tank. Drag a dot to change that depth, or a layer\'s top line to move the whole layer.';
+    say(idle);
+    sideBox.addEventListener('pointerover', (e) => { if (mode) return; const t = e.target as Element, h = t.getAttribute('data-handle'), d = t.getAttribute('data-drag');
+      if (h !== null && side) say(`${side.handles[+h].label}: drag up or down.`); else if (d !== null) say(`Layer ${+d + 1}: drag up or down to move the whole layer.`); else say(idle); });
     sideBox.addEventListener('pointerdown', (e) => {
-      const tgt = e.target as Element, svg = sideBox.querySelector('svg'); if (!svg) return;
-      x0 = e.clientX; y0 = e.clientY; v0 = VIEW; sideBox.setPointerCapture(e.pointerId);
-      if (tgt.matches('[data-drag]')) { mode = 'depth'; layer = +tgt.getAttribute('data-drag')!; start = { ...v }; sideBox.classList.add('ss-lift'); }
-      else { mode = 'turn'; sideBox.classList.add('ss-turning'); }
+      const tgt = e.target as Element; if (!sideBox.querySelector('svg')) return;
+      x0 = e.clientX; y0 = e.clientY; v0 = VIEW; sideBox.setPointerCapture(e.pointerId); start = { ...v };
+      const h = tgt.getAttribute('data-handle'), d = tgt.getAttribute('data-drag');
+      if (h !== null && side) { const hd = side.handles[+h]; keys = hd.keys; what = hd.label; mode = 'move'; }
+      else if (d !== null) { const L = layersOf(v)[+d], i = L.i; keys = Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|[pm]\\d+)$`).test(k2) && has0(v[k2])); what = `Layer ${+d + 1}, the whole layer`; mode = 'move'; }
+      else mode = 'turn';
+      sideBox.classList.add(mode === 'turn' ? 'ss-turning' : 'ss-lift'); if (mode === 'move') say(`Moving: ${what}`);
       e.preventDefault();
     });
     sideBox.addEventListener('pointermove', (e) => {
       if (!mode) return;
       if (mode === 'turn') { VIEW = v0 - (e.clientX - x0) * 0.6; update(); return; }
       const svg = sideBox.querySelector('svg')!, px = svg.getBoundingClientRect().width / W, dz = -(e.clientY - y0) / px / (side?.scale || 1);
-      const L = layersOf(v)[layer], i = L.i, add = (k: string) => { if (has0(start[k])) v[k] = Math.max(0, Math.round((start[k]! + dz) * 10) / 10); };
-      if (L.surf === 0) add(`s${i}d`);
-      else if (cyl && L.surf === 1) { add(`s${i}w`); add(`s${i}c`); }
-      else if (L.surf === 1 || (cyl && L.surf === 2)) {
-        // a slope: when the view shows the slope, the end nearest to the pointer moves; otherwise both move
-        const a = (VIEW * Math.PI) / 180, along = Math.abs(-Math.sin(a) * (f?.dir[1] ?? 1) + Math.cos(a) * (f?.dir[0] ?? 0));
-        if (along > 0.5) { const svgR = svg.getBoundingClientRect(), relx = (x0 - svgR.left) / svgR.width, frontRight = -Math.sin(a) * (f?.dir[1] ?? 1) + Math.cos(a) * (f?.dir[0] ?? 0) > 0; add((relx > 0.5) === frontRight ? `s${i}f` : `s${i}b`); }
-        else { add(`s${i}f`); add(`s${i}b`); }
-      } else Object.keys(start).filter((k) => new RegExp(`^s${i}[pm]\\d+$`).test(k)).forEach(add);
-      // keep the boxes in step while dragging
-      box.querySelectorAll<HTMLInputElement>(`.ss-layers [data-k^="s${i}"]`).forEach((inp) => { const x = v[inp.dataset.k!]; if (typeof x === 'number' && inp.dataset.kind === 'len') inp.value = num(show('len', x, st.unit)); });
+      keys.forEach((k2) => { if (has0(start[k2])) v[k2] = Math.max(0, Math.round((start[k2]! + dz) * 10) / 10); });
+      box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const x = v[inp.dataset.k!]; if (keys.includes(inp.dataset.k!) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
-    const end = () => { if (mode === 'depth') { save(st); onChange(); } mode = null; sideBox.classList.remove('ss-lift', 'ss-turning'); };
+    const end = () => { if (mode === 'move') { save(st); onChange(); } mode = null; sideBox.classList.remove('ss-lift', 'ss-turning'); say(idle); };
     sideBox.addEventListener('pointerup', end); sideBox.addEventListener('pointercancel', end);
   }
   update();

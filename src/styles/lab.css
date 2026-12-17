@@ -365,3 +365,5 @@ html.ps-open { overflow: hidden; }
 .lab svg .ss-pt { fill: var(--water); }
 .lab svg .ss-behind { opacity: .38; }
 .lab .ss-typerow { grid-template-columns: minmax(0, 1fr); }
+.lab svg .ss-handle { fill: var(--lc); stroke: var(--water); stroke-width: 2.5; cursor: ns-resize; }
+.lab svg .ss-handle:hover { r: 8; stroke: var(--ink); }
