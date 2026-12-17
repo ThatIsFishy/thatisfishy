@@ -24,7 +24,7 @@ export const UNITS: Record<Kind, UnitDef> = {
 
 // from: the tool that owns this value (e.g. 'size' for the tank size). When that tool is on the disc too,
 // the value is shown read-only here with "from <tool>" and is changed in its own tool.
-type Input = { k: string; label: string; kind: Kind; from?: string };
+type Input = { k: string; label: string; kind: Kind };
 // unit: an own word after the number (for 'num' results, e.g. "times per hour"); d: decimals for 'num'
 type Result = { label: string; value: number | null; kind: Kind; unit?: string; d?: number };
 export type ToolDef = {
@@ -61,9 +61,9 @@ export const SAMPLE_IDS = READY.filter((id) => TOOLDEFS[id].sample);
 // the owner's spreadsheet and a source before it becomes a real tool (then "sample" is removed). -----
 function SAMPLES(): Record<string, ToolDef> {
   const size: Input[] = [
-    { k: 'L', label: 'Length', kind: 'len', from: 'size' },
-    { k: 'W', label: 'Width', kind: 'len', from: 'size' },
-    { k: 'H', label: 'Height', kind: 'len', from: 'size' },
+    { k: 'L', label: 'Length', kind: 'len' },
+    { k: 'W', label: 'Width', kind: 'len' },
+    { k: 'H', label: 'Height', kind: 'len' },
   ];
   const r = (label: string, value: number | null, kind: Kind, unit?: string, d?: number): Result => ({ label, value, kind, unit, d });
   const ok = (x: number | null | undefined) => (typeof x === 'number' && isFinite(x) ? x : null);
@@ -84,7 +84,7 @@ function SAMPLES(): Record<string, ToolDef> {
     'water-change': { sample: true, inputs: [...size, { k: 'no3', label: 'Nitrate now', kind: 'conc' }, { k: 'no3t', label: 'Nitrate target', kind: 'conc' }],
       results: (v) => { const p = pct(v), L = volume(v); return [r('Change', p, 'pct'), r('That is', p != null && L != null ? (L * p) / 100 : null, 'vol')]; },
       summary: (v, u) => { const p = pct(v), L = volume(v); return [['Nitrate', has(v.no3, v.no3t) ? `${num(v.no3!)} → ${num(v.no3t!)} mg/l` : '–'], ['Change', fmt('vol', p != null && L != null ? (L * p) / 100 : null, u), true]]; } },
-    weight: { sample: true, inputs: [...size, { k: 'glass', label: 'Glass thickness', kind: 'thick' }, { k: 'subD', label: 'Substrate depth', kind: 'len', from: 'substrate' }],
+    weight: { sample: true, inputs: [...size, { k: 'glass', label: 'Glass thickness', kind: 'thick' }, { k: 'subD', label: 'Substrate depth', kind: 'len' }],
       results: (v) => { const w = volume(v), g = glassKg(v), s = subL(v) ?? 0; return [r('Water', w, 'mass'), r('Glass', g, 'mass'), r('Substrate', subL(v), 'mass'), r('Total', w != null && g != null ? w + g + s : null, 'mass')]; },
       summary: (v, u) => { const w = volume(v), g = glassKg(v); return [['Glass', fmt('thick', v.glass, u)], ['Total weight', fmt('mass', w != null && g != null ? w + g + (subL(v) ?? 0) : null, u), true]]; } },
     heater: { sample: true, inputs: [...size, { k: 'room', label: 'Room temperature (coldest)', kind: 'temp' }, { k: 'temp', label: 'Tank temperature', kind: 'temp' }],
@@ -165,7 +165,7 @@ export function fmt(kind: Kind, metric: number | null | undefined, unit: Unit) {
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 // The values and results of one tool, built into `box`. onChange runs after every typed change.
-export type ToolCtx = { owners?: string[]; names?: Record<string, string>; strip?: string };
+export type ToolCtx = { strip?: string };
 export function renderTool(box: HTMLElement, id: string, st: Store, name: string, onChange: () => void, numbered = false, ctx: ToolCtx = {}) {
   const t = TOOLDEFS[id];
   if (!t) { box.innerHTML = `${numbered ? '' : `<h2 class="tl-name">${esc(name)}</h2>`}<p class="tl-soon-text">This tool is coming soon.</p>`; return; }
@@ -176,11 +176,10 @@ export function renderTool(box: HTMLElement, id: string, st: Store, name: string
   const inputs = t.inputs.map((i) => {
     const u = UNITS[i.kind][st.unit];
     const val = st.v[i.k];
-    const owned = i.from && i.from !== id && ctx.owners?.includes(i.from);
     const v = `value="${val == null ? '' : num(show(i.kind, val, st.unit))}"`;
-    return owned
-      ? `<div class="tl-shared"><label for="in-${i.k}">${esc(i.label)}${u ? ` (${u})` : ''}</label><input id="in-${i.k}" type="text" readonly ${v}><button type="button" class="tl-from" data-goto="${i.from}">↗ from ${esc(ctx.names?.[i.from!] ?? i.from!)}</button></div>`
-      : `<div><label for="in-${i.k}">${esc(i.label)}${u ? ` (${u})` : ''}</label><input id="in-${i.k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${i.k}" data-kind="${i.kind}" ${v}></div>`;
+    // shared values (his choice, 17 Dec): a value with the same key (length, width, height, substrate depth…) is ONE value;
+    // it can be changed in every tool that uses it, and the other tools show the change at once. No "from" label.
+    return `<div><label for="in-${i.k}">${esc(i.label)}${u ? ` (${u})` : ''}</label><input id="in-${i.k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${i.k}" data-kind="${i.kind}" ${v}></div>`;
   }).join('');
   box.innerHTML = numbered
     ? `${sampleNote}<h2 class="lab-h"><b>1.</b> Your values</h2><div class="icard tl-box"><div class="tl-in">${inputs}</div></div><h2 class="lab-h"><b>2.</b> Results</h2><div class="icard tl-box tl-out" data-out>${results()}</div>`

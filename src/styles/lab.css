@@ -179,9 +179,6 @@
 .lab .wbn-line:hover { color: var(--wb-green); }
 .lab .wbn-text { font: 400 .85rem/1.4 var(--body); color: var(--wb-ink); background: #FFF9D6; border-left: 3px solid #E0A21B; padding: .3rem .5rem; margin: .2rem 0 .3rem 1rem; }
 
-/* shared values: filled in by another tool, changed there */
-.lab .tl-shared input { background: color-mix(in srgb, var(--mint) 60%, var(--surface)) !important; color: var(--muted) !important; }
-.lab .tl-from { display: inline-flex; margin-top: .3rem; font: 500 .78rem/1 var(--head); color: var(--water); background: var(--mint); border: 0; border-radius: 999px; padding: .25rem .55rem; cursor: pointer; }
 
 /* ===== FLOATING notes (disc page, computers) ===== */
 .lab .fl-layer { position: fixed; inset: 0; pointer-events: none; z-index: 25; }   /* under the top menu (it is higher) */

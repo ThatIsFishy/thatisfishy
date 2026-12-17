@@ -137,6 +137,9 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
   .dz-stage { position: relative; height: 350px; margin: 1.2rem 0 .6rem; display: flex; align-items: center; }
   .dz-view { position: relative; flex: 1; height: 100%; perspective: 1100px; perspective-origin: 50% 20%; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; }
   .dz-view.drag { cursor: grabbing; }
+  /* a paler folder can be clicked to bring it to the front: a pointing hand there (the open hand everywhere else) */
+  .dz-view :global(.dz-dos:not(.on)) { cursor: pointer; }
+  .dz-view.drag :global(.dz-dos) { cursor: grabbing; }
   .dz-ring { position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3,.7,.3,1); }
   .dz-ring.nod { transition: none; }
   @media (prefers-reduced-motion: reduce) { .dz-ring { transition: none; } }
@@ -240,8 +243,7 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
   function render() {
     const id = st.chosen[st.cur];
     if (!id) { panel.innerHTML = '<p>Choose at least one tool.</p>'; } else {
-      renderTool(panel, id, st, names[id], summary, false, { owners: st.chosen, names, strip: TOOLDEFS[id] ? '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' : '' });
-      panel.querySelectorAll<HTMLButtonElement>('[data-goto]').forEach((b) => b.addEventListener('click', () => go(st.chosen.indexOf(b.dataset.goto!))));
+      renderTool(panel, id, st, names[id], summary, false, { strip: TOOLDEFS[id] ? '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' : '' });
       if (TOOLDEFS[id]) {
         const notes = document.createElement('div'); notes.className = 'tn-list'; panel.appendChild(notes);
         const drawNotes = () => renderCardNotes(notes, id, st, { float: floatingAllowed(), onChange: summary, onFloat: () => { floating.draw(); topRight(); } });

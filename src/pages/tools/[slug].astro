@@ -41,7 +41,7 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
       <div class="tl-edge" aria-hidden="true"></div>
       <div>
         <!-- the same index card as on the disc page (his choice, 17 Dec): name and "✎ Add a note" in the green strip, values, results, notes -->
-        <div class="icard named tp-panel" data-tool={tool.id} data-name={tool.data.title}></div>
+        <div class="icard named tp-panel" data-tool={tool.id} data-name={tool.data.title} aria-live="polite"></div>
         <div class="tp-more">
           <a class="btn" href={`/tools/multiple/?with=${tool.id}`}>Use with other tools</a>
           <p>Your values come with you, and you can add every tool you need.</p>
