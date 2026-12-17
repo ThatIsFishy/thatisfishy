@@ -87,7 +87,7 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
   let drawNotes = () => {};
   // the card as on the disc page: values and results, then the notes; "✎ Add a note" sits in the green strip
   const draw = () => {
-    renderTool(box, id, st, names[id], () => {}, false, { strip: '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' });
+    renderTool(box, id, st, names[id], () => {}, false, { strip: '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>', redraw: () => draw() });
     const nbox = document.createElement('div'); nbox.className = 'tn-list'; box.appendChild(nbox);
     drawNotes = () => renderCardNotes(nbox, id, st, { onChange: () => {} });
     drawNotes();

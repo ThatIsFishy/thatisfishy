@@ -6,6 +6,7 @@
 // - Each tool lists its inputs and results here. A tool that is not listed in TOOLDEFS shows "Coming soon".
 //   The final formulas follow the owner's spreadsheet (fish.ods); every tool is checked before it is added.
 
+import { renderSize, tankCalc, SHAPES } from './tool-size';
 export type Kind = 'len' | 'thick' | 'temp' | 'vol' | 'mass' | 'conc' | 'pow' | 'pct' | 'flow' | 'num';
 export type Unit = 'm' | 'i';
 type UnitDef = { m: string; i: string; to: (v: number) => number; from: (v: number) => number; dm: number; di: number };
@@ -36,21 +37,28 @@ export type ToolDef = {
 export type Values = Record<string, number | undefined>;
 
 const has = (...n: (number | undefined)[]) => n.every((x) => typeof x === 'number' && isFinite(x) && x > 0);
-export const volume = (v: Values) => (has(v.L, v.W, v.H) ? (v.L! * v.W! * v.H!) / 1000 : null);
+// the water volume of the tank (Tank size: shape, glass, water level); other tools use it
+export const volume = (v: Values) => { const t = tankCalc(v); return t.water ?? (v.tShape === undefined && has(v.L, v.W, v.H) ? (v.L! * v.W! * v.H!) / 1000 : null); };
 
 export const TOOLDEFS: Record<string, ToolDef> = {
-  // Tank size: the volume from the inside length, width and height.
+  // Tank size (his design, 17 Dec): its own card in src/lib/tool-size.ts (shapes, glass, water level, drawing).
+  // inputs here only list the main measurements for the download sheet; the card itself is built there.
   size: {
     inputs: [
       { k: 'L', label: 'Length', kind: 'len' },
       { k: 'W', label: 'Width', kind: 'len' },
       { k: 'H', label: 'Height', kind: 'len' },
     ],
-    results: (v) => [{ label: 'Volume', value: volume(v), kind: 'vol' }],
-    summary: (v, u) => [
-      ['Size', has(v.L, v.W, v.H) ? `${num(show('len', v.L!, u))} × ${num(show('len', v.W!, u))} × ${num(show('len', v.H!, u))} ${UNITS.len[u]}` : '–'],
-      ['Volume', fmt('vol', volume(v), u), true],
-    ],
+    results: (v) => { const t = tankCalc(v); return [
+      ...(t.box !== undefined ? [{ label: 'Box volume (outside)', value: t.box, kind: 'vol' as Kind }] : []),
+      ...(t.inside !== undefined ? [{ label: 'Inside volume (without the glass)', value: t.inside, kind: 'vol' as Kind }] : []),
+      { label: 'Water volume', value: t.water ?? null, kind: 'vol' },
+      { label: 'Water weight (about)', value: t.weight ?? null, kind: 'mass' },
+    ]; },
+    summary: (v, u) => { const t = tankCalc(v); return [
+      ['Shape', SHAPES[t.shape] ?? '–'],
+      ['Water volume', fmt('vol', t.water ?? null, u), true],
+    ]; },
   },
   ...SAMPLES(),
 };
@@ -165,8 +173,9 @@ export function fmt(kind: Kind, metric: number | null | undefined, unit: Unit) {
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 // The values and results of one tool, built into `box`. onChange runs after every typed change.
-export type ToolCtx = { strip?: string };
+export type ToolCtx = { strip?: string; redraw?: () => void };
 export function renderTool(box: HTMLElement, id: string, st: Store, name: string, onChange: () => void, numbered = false, ctx: ToolCtx = {}) {
+  if (id === 'size') return renderSize(box, st, name, onChange, ctx);   // Tank size has its own card
   const t = TOOLDEFS[id];
   if (!t) { box.innerHTML = `${numbered ? '' : `<h2 class="tl-name">${esc(name)}</h2>`}<p class="tl-soon-text">This tool is coming soon.</p>`; return; }
   // (a tool that is coming soon cannot be chosen any more, see "Choose your tools"; this only shows for old saved projects)

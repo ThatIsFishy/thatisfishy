@@ -255,7 +255,7 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
   function render() {
     const id = st.chosen[st.cur];
     if (!id) { panel.innerHTML = '<p>Choose at least one tool.</p>'; } else {
-      renderTool(panel, id, st, names[id], summary, false, { strip: TOOLDEFS[id] ? '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' : '' });
+      renderTool(panel, id, st, names[id], summary, false, { strip: TOOLDEFS[id] ? '<button type="button" class="tl-addnote" data-addnote>✎ Add a note</button>' : '', redraw: () => render() });
       if (TOOLDEFS[id]) {
         const notes = document.createElement('div'); notes.className = 'tn-list'; panel.appendChild(notes);
         const drawNotes = () => renderCardNotes(notes, id, st, { float: floatingAllowed(), onChange: summary, onFloat: () => { floating.draw(); topRight(); } });
