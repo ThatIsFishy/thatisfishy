@@ -62,7 +62,7 @@ const inside = (q: P, poly: P[]) => {
 };
 
 // ---------- one layer's thickness at a point (cm) ----------
-type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[] };
+type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[]; lock: boolean };
 function ctrlPts(f: Floor, v: Values, i: number): { pts: P[]; d: number[] } | null {
   const pts: P[] = [], d: number[] = [];
   const n = f.keys.length;
@@ -113,7 +113,7 @@ export function layersOf(v: Values): Layer[] {
   const n = Math.max(1, Math.round(v.sN ?? 1));
   return Array.from({ length: n }, (_, i) => {
     const type = Math.min(OTHER, Math.max(0, Math.round(v[`s${i}t`] ?? 0))), T = TYPES[type];
-    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [] };
+    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [], lock: v[`s${i}x`] === 1 };   // s{i}x = 1: the layer is locked (keeps its shape)
   });
 }
 export function subCalc(v: Values, u: Unit = 'm'): Sub {
@@ -160,6 +160,9 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
 
 // ---------- drawings ----------
 const W = 360;   // drawing width
+const inkOn = (hex: string) => { const n = parseInt(hex.slice(1), 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); return l > 150 ? '#2b2420' : '#fff'; };   // dark text on light colours
+const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></svg>';
 function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
   const f = S.floor!, Hh = 230, pad = 40;
   const pts = f.outer, xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
@@ -203,7 +206,7 @@ type Handle = { layer: number; keys: string[]; label: string; x: number; y: numb
 type Edge = { layer: number; keys: string[]; label: string; a: number; b: number };   // between two handles
 type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number };
 function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
-  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 72, padTop = 30, padBot = 44;
+  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 90, padTop = 30, padBot = 44;
   const a = (view * Math.PI) / 180, ax: P = [Math.cos(a), -Math.sin(a)];   // the screen's "right" on the floor
   const pu = f.outer.map((q) => q[0] * ax[0] + q[1] * ax[1]), uMin = Math.min(...pu), uMax = Math.max(...pu);
   // the widest the tank can look from any side (its longest diagonal) sets the scale once
@@ -245,17 +248,22 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   const band = (arr: number[], kk: number, cls: string, grab: boolean) => { const p = prof(arr); if (p.length < 2) return '';
     return `<path d="M${p[0][0]} ${Y(gB)}L${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}L${p[p.length - 1][0]} ${Y(gB)}Z" fill="${TYPES[S.layers[kk].type].colour}" class="${cls}"${grab ? ` data-drag="${kk}"` : ''}>${grab ? `<title>Layer ${kk + 1}: drag to move the whole layer</title>` : ''}</path>`; };
   for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(tops[kk], kk, 'ss-layer ss-behind', false);
-  for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, 'ss-layer ss-grab', true);
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, S.layers[kk].lock ? 'ss-layer' : 'ss-layer ss-grab', !S.layers[kk].lock);
   for (let kk = S.layers.length - 1; kk >= 0; kk--) { const p = prof(near[kk]); if (p.length > 1) out += `<path d="M${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-topline"/>`; }
   // the thickness of every layer at both ends of the view (the unit on the top label)
+  const tlabels: { y: number; text: string }[][] = [[], []];   // [left end, right end], from the bottom layer up
   S.layers.forEach((Ly, kk) => {
     if (!done[kk]) return;
     const t = near[kk], below = kk ? near[kk - 1] : t.map(() => gB);
     const ends = [t.findIndex((z) => z >= 0), t.length - 1 - [...t].reverse().findIndex((z) => z >= 0)];
     ends.forEach((b, e) => { if (b < 0 || b >= t.length) return; const lo = below[b] < 0 ? gB : below[b], th = t[b] - lo; if (th <= 0.05) return;
-      const yy = Y((t[b] + lo) / 2), xx = e ? right + 4 : left - 4;
-      out += `<text x="${xx}" y="${yy}" class="ss-small" text-anchor="${e ? 'start' : 'end'}" dominant-baseline="central">${num(show('len', th, u))}${kk === S.layers.length - 1 ? ` ${UNITS.len[u]}` : ''}</text>`; });
+      tlabels[e].push({ y: Y((t[b] + lo) / 2), text: `${num(show('len', th, u))}${kk === S.layers.length - 1 ? ` ${UNITS.len[u]}` : ''}` }); });
   });
+  // numbers too close together move apart; a small line points from the layer to its moved number
+  tlabels.forEach((ls, e) => { let prev = Infinity;
+    ls.forEach((lb) => { const want = lb.y, y = Math.min(want, prev - 13); prev = y; const wall = e ? right : left, sg = e ? 1 : -1, moved = Math.abs(y - want) > 1;
+      if (moved) out += `<path d="M${wall + sg * 2} ${want.toFixed(1)}L${wall + sg * 8} ${y.toFixed(1)}" class="ss-lead"/>`;
+      out += `<text x="${wall + sg * (moved ? 10 : 4)}" y="${y.toFixed(1)}" class="ss-small" text-anchor="${e ? 'start' : 'end'}" dominant-baseline="central">${lb.text}</text>`; }); });
   // MEASUREMENTS: the height on the left; the water depth and the empty space on the right; every side you see underneath
   const hx = left - 50;   // the height line, clear of the layer labels
   out += `<line x1="${hx}" y1="${Y(0)}" x2="${hx}" y2="${Y(H)}" class="ss-dim"/><line x1="${hx - 4}" y1="${Y(0)}" x2="${hx + 4}" y2="${Y(0)}" class="ss-dim"/><line x1="${hx - 4}" y1="${Y(H)}" x2="${hx + 4}" y2="${Y(H)}" class="ss-dim"/>`;
@@ -275,7 +283,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
     out += `<text x="${(sd.x1 + sd.x2) / 2}" y="${yy + 13}" class="ss-small" text-anchor="middle">${sd.text}</text>`; });
   // the handles (dots) and the edges between them
   const handles: Handle[] = [], edges: Edge[] = [];
-  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk]) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
+  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lock) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
   const ctr: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
   S.layers.forEach((Ly, kk) => {
     const i = Ly.i;
@@ -290,15 +298,34 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       at([ctr[0] + f.dir[0] * (f.hi - c) * 0.98, ctr[1] + f.dir[1] * (f.hi - c) * 0.98], kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`);
     }
     if (Ly.surf === 2) {
-      const n = f.keys.length, ring: { h: number; key: string; name: string }[] = [];
+      const n = f.keys.length, ring: { h: number; key: string; name: string; q: P }[] = [];
       f.keys.forEach((q, j) => {
         const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97];
-        ring.push({ h: at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase() });
-        if (has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between` }); }
+        ring.push({ h: at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi });
+        if (has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
       });
-      ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length]; if (r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h }); });
+      ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
+        // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
+        const mx = (r.q[0] + r2.q[0]) / 2 - ctr[0], my = (r.q[1] + r2.q[1]) / 2 - ctr[1];
+        let nx = r2.q[1] - r.q[1], ny = -(r2.q[0] - r.q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+        const seen = nx * toward[0] + ny * toward[1] > 0.08;
+        if (seen && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h }); });
     }
   });
+  // a GRAB TAB per layer, outside the tank at the height of the layer's middle: the same size however thin the layer is
+  const tabs: { kk: number; y: number }[] = [];
+  S.layers.forEach((Ly, kk) => { if (!done[kk]) return; const t = near[kk], below = kk ? near[kk - 1] : t.map(() => gB); let sum = 0, c = 0;
+    t.forEach((z, b) => { if (z < 0) return; sum += (z + (below[b] < 0 ? gB : below[b])) / 2; c++; }); if (c) tabs.push({ kk, y: Y(sum / c) }); });
+  for (let j = 1; j < tabs.length; j++) if (tabs[j - 1].y - tabs[j].y < 21) tabs[j].y = tabs[j - 1].y - 21;   // never on top of each other
+  const tx = right + 66;   // clear of the thickness labels
+  tabs.forEach(({ kk, y }) => { const Ly = S.layers[kk], lk = Ly.lock;
+    out += `<line x1="${right + 48}" y1="${y.toFixed(1)}" x2="${tx - 11}" y2="${y.toFixed(1)}" class="ss-tabline"/>`;
+    out += `<g class="ss-tab${lk ? ' ss-tab-locked' : ''}" ${lk ? '' : `data-drag="${kk}" `}style="--lc:${TYPES[Ly.type].colour};--li:${inkOn(TYPES[Ly.type].colour)}"><title>${lk ? `Layer ${kk + 1} is locked` : `Layer ${kk + 1}: drag up or down to move the whole layer`}</title>`
+      + `<rect x="${tx - 11}" y="${(y - 9).toFixed(1)}" width="${lk ? 34 : 22}" height="18" rx="9" ${lk ? '' : `data-drag="${kk}"`}/>`
+      + `<text x="${tx}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" ${lk ? '' : `data-drag="${kk}"`}>${kk + 1}</text>`
+      + (lk ? `<path d="M${tx + 9} ${(y - 1).toFixed(1)}h8v6h-8zM${tx + 10.5} ${(y - 1).toFixed(1)}v-2.2a2.5 2.5 0 0 1 5 0v2.2" class="ss-tablock"/>` : '')
+      + `</g>`; });
   edges.forEach((e, ei) => { const A = handles[e.a], B = handles[e.b]; out += `<line x1="${A.x.toFixed(1)}" y1="${A.y.toFixed(1)}" x2="${B.x.toFixed(1)}" y2="${B.y.toFixed(1)}" class="ss-edge" data-edge="${ei}"><title>${esc(e.label)}: drag up or down</title></line>`; });
   handles.forEach((h, hi) => { out += `<circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="6" class="ss-handle" data-handle="${hi}" style="--lc:${TYPES[S.layers[h.layer].type].colour}"><title>${esc(h.label)}: drag up or down</title></circle>`; });
   return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side, ${viewName(view)}" class="ss-side">${out}</svg>`, scale: k, handles, edges, maxTop, limit: H };
@@ -323,12 +350,12 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, 'Depth at the back') + field(`s${i}f`, 'Depth at the front');
     else if (f) depth = f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('') + `<details class="ss-mids"><summary>Depths between two corners (optional)</summary><div class="tl-in">${f.keys.map((_, j) => field(`s${i}m${j}`, `Between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % f.keys.length].toLowerCase()}`, 'len', false)).join('')}</div></details>`;
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
-    return `<section class="ss-layer-card" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
+    return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
-        <span class="sz-tools"><button type="button" class="sz-ic" data-lup="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move layer ${i + 1} down">↓</button><button type="button" class="sz-ic" data-ldown="${i}" ${i === layers.length - 1 ? 'disabled' : ''} aria-label="Move layer ${i + 1} up">↑</button><button type="button" class="sz-ic sz-x" data-ldel="${i}" ${layers.length <= 1 ? 'disabled' : ''} aria-label="Remove layer ${i + 1}">×</button></span></header>
+        <span class="sz-tools"><button type="button" class="sz-ic" data-lup="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move layer ${i + 1} down">↓</button><button type="button" class="sz-ic" data-ldown="${i}" ${i === layers.length - 1 ? 'disabled' : ''} aria-label="Move layer ${i + 1} up">↑</button><button type="button" class="sz-ic ss-lock" data-llock="${i}" aria-pressed="${L.lock}" aria-label="${L.lock ? 'Unlock' : 'Lock'} layer ${i + 1}" title="${L.lock ? 'Locked: keeps its shape. Click to unlock.' : 'Lock this layer (it keeps its shape)'}">${L.lock ? LOCK : OPEN}</button><button type="button" class="sz-ic sz-x" data-ldel="${i}" ${layers.length <= 1 ? 'disabled' : ''} aria-label="Remove layer ${i + 1}">×</button></span></header>
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
-      <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}">${s}</button>`).join('')}</div>
-      <div class="tl-in">${depth}</div></section>`;
+      <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lock ? 'disabled' : ''}>${s}</button>`).join('')}</div>
+      <div class="tl-in">${L.lock ? depth.replace(/<input /g, '<input readonly ') : depth}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
     : `<p class="ss-tank-line ss-need">First the tank: fill in its shape and size here (it is shared with Tank size).</p>`;
@@ -391,6 +418,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelector('[data-ladd]')!.addEventListener('click', () => { v.sN = n + 1; SEL = n; rebuild(); });
   box.querySelectorAll<HTMLButtonElement>('[data-lup]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.lup!; moveLayer(i, i - 1); rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldown]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldown!; moveLayer(i, i + 1); rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-llock]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.llock!; if (v[`s${i}x`] === 1) delete v[`s${i}x`]; else v[`s${i}x`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldel]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldel!; KEYS(i).forEach((k) => delete v[k]); for (let k = i + 1; k < n; k++) moveLayer(k, k - 1); v.sN = n - 1; SEL = 0; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.addEventListener('click', () => { VIEW = +b.dataset.view!; update(); }));
 
@@ -400,7 +428,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   if (sideBox) {
     let mode: 'turn' | 'move' | null = null, x0 = 0, y0 = 0, v0 = 0, keys: string[] = [], start: Values = {}, what = '', room = Infinity;
     const say = (t: string) => { if (hint) hint.textContent = t; };
-    const idle = 'Drag a dot to change that depth, an edge between two dots to move that edge, or the coloured layer to move the whole layer.';
+    const idle = 'Drag a dot to change that depth, an edge between two dots to move that edge, or a layer (or its number tab on the right) to move the whole layer.';
     const whole = (d: number) => { const Ly = layersOf(v)[d], i = Ly.i; return Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|[pm]\\d+)$`).test(k2) && has0(v[k2])); };
     say(idle);
     sideBox.addEventListener('pointerover', (e) => { if (mode || !side) return; const t = e.target as Element, h = t.getAttribute('data-handle'), ed = t.getAttribute('data-edge'), d = t.getAttribute('data-drag');

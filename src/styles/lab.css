@@ -373,10 +373,25 @@ html.ps-open { overflow: hidden; }
 .lab svg .ss-dim { stroke: var(--muted); stroke-width: 1; }
 .lab svg .ss-muted { fill: var(--muted); }
 .lab svg .ss-wtext { fill: #2F7DB8; }
-.lab svg .ss-edge { stroke: transparent; stroke-width: 12; cursor: ns-resize; }
+.lab svg .ss-edge { stroke: transparent; stroke-width: 7; cursor: ns-resize; }
 .lab svg .ss-edge:hover { stroke: color-mix(in srgb, var(--water) 35%, transparent); }
 .lab svg .ss-grab { cursor: grab; }
 .lab .ss-sidebox.ss-lift svg .ss-grab { cursor: grabbing; }
 .lab .ss-rotate { margin: 0 0 .35rem; display: flex; align-items: center; justify-content: center; gap: .35rem; font: 600 .85rem var(--head); color: var(--water); }
 .lab .ss-rotate svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .lab .ss-viewname { font: 400 .9rem var(--body, inherit); color: var(--muted); }
+
+/* Substrate: grab tabs and the layer lock */
+.lab svg .ss-tabline { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 2; }
+.lab svg .ss-tab rect { fill: var(--lc); stroke: var(--water); stroke-width: 1.5; cursor: ns-resize; }
+.lab svg .ss-tab text { fill: var(--li, #fff); font: 700 11px var(--head); cursor: ns-resize; pointer-events: none; }
+.lab svg .ss-tab rect[data-drag] + text { pointer-events: auto; }
+.lab svg .ss-tab:hover rect { stroke: var(--ink); stroke-width: 2.5; }
+.lab svg .ss-tab-locked rect { stroke: var(--line); cursor: default; opacity: .75; }
+.lab svg .ss-tab-locked text { cursor: default; }
+.lab svg .ss-tablock { fill: none; stroke: var(--li, #fff); stroke-width: 1.4; stroke-linejoin: round; }
+.lab .ss-lock svg { width: .95rem; height: .95rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; vertical-align: middle; }
+.lab .ss-lock[aria-pressed="true"] { background: var(--water); color: #fff; border-color: var(--water); }
+.lab .ss-locked input[readonly] { background: color-mix(in srgb, var(--line) 25%, var(--surface)); color: var(--muted, inherit); cursor: not-allowed; }
+.lab .ss-locknote { margin: .4rem 0 0; font-size: .85rem; font-style: italic; color: var(--water); }
+.lab svg .ss-lead { fill: none; stroke: var(--ink); stroke-width: 1; opacity: .6; }
