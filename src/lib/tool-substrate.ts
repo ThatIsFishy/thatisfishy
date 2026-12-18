@@ -69,15 +69,68 @@ const inside = (q: P, poly: P[]) => {
 };
 
 // ---------- one layer's thickness at a point (cm) ----------
-type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[]; lock: boolean; smooth: boolean };
+type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[]; lock: boolean; lockH: boolean; lockV: boolean; smooth: boolean };
+// POINTS ALONG A SIDE: s{i}a{j}N = how many; s{i}a{j}n{k} = depth; s{i}a{j}o{k} = the distance from the previous point
+// (or from the side's first corner); s{i}a{j}c = 1: the side is curved. Up to 1 point for every 5 cm of the side.
+export const maxPts = (len: number) => Math.max(0, Math.floor(len / 5));
+const sideLen = (f: Floor, j: number) => { const a = f.keys[j], b = f.keys[(j + 1) % f.keys.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+function sidePts(v: Values, i: number, j: number): { at: number[]; d: number[]; ok: boolean } {
+  const n = Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), at: number[] = [], d: number[] = []; let pos = 0, good = true;
+  for (let k = 0; k < n; k++) { const o = v[`s${i}a${j}o${k}`], dd = v[`s${i}a${j}n${k}`]; if (!ok(o) || !has0(dd)) { good = false; continue; } pos += o!; at.push(pos); d.push(dd!); }
+  return { at, d, ok: good };
+}
+export function setSide(v: Values, i: number, j: number, at: number[], d: number[]) {   // writes a side's points (sorted by place)
+  if (Math.round(v[`s${i}a${j}N`] ?? 0) !== at.length) Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[gh]\\d+$`).test(k)) delete v[k]; });   // new gaps: calm again
+  Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[no]\\d+$`).test(k)) delete v[k]; });
+  const ord = at.map((_, k) => k).sort((a, b) => at[a] - at[b]); let prev = 0;
+  ord.forEach((k, r) => { v[`s${i}a${j}o${r}`] = Math.round((at[k] - prev) * 10) / 10; prev += v[`s${i}a${j}o${r}`]!; v[`s${i}a${j}n${r}`] = d[k]; });
+  if (ord.length) v[`s${i}a${j}N`] = ord.length; else delete v[`s${i}a${j}N`];
+}
+// the old single middle point (s{i}m{j}) becomes 1 point in the middle of its side
+function migrate(v: Values, f: Floor) {
+  const n = Math.max(1, Math.round(v.sN ?? 1));
+  for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { if (v[`s${i}a${j}c`] === undefined) return; const was = v[`s${i}a${j}c`] === 1; delete v[`s${i}a${j}c`];   // the old per-side Curved switch: its gaps become Calm
+    if (was) for (let g = 0; g <= Math.round(v[`s${i}a${j}N`] ?? 0); g++) if (!v[`s${i}a${j}g${g}`]) v[`s${i}a${j}g${g}`] = 3; });
+  for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { const m = v[`s${i}m${j}`]; if (m === undefined) return; delete v[`s${i}m${j}`];
+    if (has0(m) && !v[`s${i}a${j}N`]) setSide(v, i, j, [Math.round(sideLen(f, j) / 2 * 10) / 10], [m!]); });
+}
+// a CALM curve through the points of a side (corner, points, corner): it never goes higher or lower than the points
+// next to it (monotone). A gap set to Hill or Valley bows up or down by its own height (s{i}a{j}g{gap} = 1 hill / 2 valley,
+// s{i}a{j}h{gap} = how much, cm).
+function curveAt(t: number[], y: number[], x: number) {
+  const n = t.length; let k = 0; while (k < n - 2 && x > t[k + 1]) k++;
+  const del = (q: number) => (y[q + 1] - y[q]) / (t[q + 1] - t[q] || 1e-9);
+  const m = (q: number) => { if (q === 0) return del(0); if (q === n - 1) return del(n - 2); const a = del(q - 1), b = del(q); return a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
+  const h = t[k + 1] - t[k] || 1e-9, s = (x - t[k]) / h;
+  let m0 = m(k), m1 = m(k + 1); const dk = del(k);   // keep the ends from overshooting too
+  if (dk === 0) { m0 = 0; m1 = 0; } else { if (m0 / dk > 3) m0 = 3 * dk; if (m1 / dk > 3) m1 = 3 * dk; }
+  const h00 = 2 * s ** 3 - 3 * s ** 2 + 1, h10 = s ** 3 - 2 * s ** 2 + s, h01 = -2 * s ** 3 + 3 * s ** 2, h11 = s ** 3 - s ** 2;
+  return h00 * y[k] + h10 * h * m0 + h01 * y[k + 1] + h11 * h * m1;
+}
+export const GAPS = ['Straight', 'Calm', 'Hill', 'Valley'], GAPKEY = [0, 3, 1, 2];   // button order → stored type (0 straight, 3 calm, 1 hill, 2 valley)
+const gapType = (v: Values, i: number, j: number, g: number) => Math.round(v[`s${i}a${j}g${g}`] ?? 0);
+const gapBow = (v: Values, i: number, j: number, g: number) => { const ty = v[`s${i}a${j}g${g}`], hh = v[`s${i}a${j}h${g}`]; return ty === 1 || ty === 2 ? (ty === 1 ? 1 : -1) * (has0(hh) ? hh! : 0) : 0; };
 function ctrlPts(f: Floor, v: Values, i: number, mids = true): { pts: P[]; d: number[] } | null {
   const pts: P[] = [], d: number[] = [];
   const n = f.keys.length;
+  for (let j = 0; j < n; j++) { if (!has0(v[`s${i}p${j}`])) return null; }
   for (let j = 0; j < n; j++) {
-    const dj = v[`s${i}p${j}`]; if (!has0(dj)) return null;
-    pts.push(f.keys[j]); d.push(dj!);
-    const mj = v[`s${i}m${j}`];
-    if (mids && has0(mj)) { const a = f.keys[j], b = f.keys[(j + 1) % n]; pts.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); d.push(mj!); }
+    const a = f.keys[j], b = f.keys[(j + 1) % n], pa = v[`s${i}p${j}`]!, pb = v[`s${i}p${(j + 1) % n}`]!;
+    pts.push(a); d.push(pa);
+    if (!mids) continue;
+    const sp = sidePts(v, i, j); if (!sp.ok) return null;
+    const len = sideLen(f, j) || 1, at = (x: number): P => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
+    const inside = sp.at.map((x, k) => [Math.min(0.999, x / len), sp.d[k]] as const).filter(([x]) => x > 0);
+    const curvy = Array.from({ length: inside.length + 1 }, (_, g) => gapType(v, i, j, g)).some((ty) => ty !== 0);
+    if (!inside.length && !curvy) continue;
+    if (curvy) {   // straight gaps stay straight; calm / hill / valley gaps follow the calm curve (+ the bow)
+      const T = [0, ...inside.map(([x]) => x), 1], Y = [pa, ...inside.map(([, y]) => y), pb], smp: [number, number][] = inside.map(([x, y]) => [x, y]);   // the points themselves exactly
+      for (let q = 1; q < 64; q++) { const x = q / 64; let g = 0; while (g < T.length - 2 && x > T[g + 1]) g++;
+        const sg = (x - T[g]) / (T[g + 1] - T[g] || 1e-9), ty = gapType(v, i, j, g);
+        const base = ty === 0 ? Y[g] + (Y[g + 1] - Y[g]) * sg : curveAt(T, Y, x);
+        smp.push([x, Math.max(0, base + gapBow(v, i, j, g) * Math.sin(Math.PI * sg))]); }
+      smp.sort((A, B) => A[0] - B[0]).forEach(([x, y]) => { pts.push(at(x)); d.push(y); });   // in order along the side
+    } else inside.forEach(([x, y]) => { pts.push(at(x)); d.push(y); });
   }
   return { pts, d };
 }
@@ -180,11 +233,12 @@ export function layersOf(v: Values): Layer[] {
   const n = Math.max(1, Math.round(v.sN ?? 1));
   return Array.from({ length: n }, (_, i) => {
     const type = Math.min(OTHER, Math.max(0, Math.round(v[`s${i}t`] ?? 0))), T = TYPES[type];
-    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [], lock: v[`s${i}x`] === 1, smooth: i > 0 && v[`s${i}g`] === 1 };   // s{i}g = 1: smooth top (not on layer 1: the glass is flat)   // s{i}x = 1: the layer is locked (keeps its shape)
+    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [], lock: v[`s${i}x`] === 1, lockH: v[`s${i}x`] === 1 || v[`s${i}xh`] === 1, lockV: v[`s${i}x`] === 1 || v[`s${i}xv`] === 1, smooth: i > 0 && v[`s${i}g`] === 1 };   // s{i}g = 1: smooth top (not on layer 1: the glass is flat)   // s{i}x = 1: the layer is locked (keeps its shape)
   });
 }
 export function subCalc(v: Values, u: Unit = 'm'): Sub {
   const t = tankCalc(v, u), f = floorOf(v);
+  if (f) migrate(v, f);
   const S: Sub = { tankOk: !!f, floor: f, layers: layersOf(v), missing: [], bad: [], notes: [] };
   if (!f) return S;
   const glass = t.glass, gB = glass ? (v.gB ?? 0) / 10 : 0, H = t.shape === 1 ? v.cS ?? 0 : v.H ?? 0;
@@ -197,6 +251,13 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
   const stacked = layerFns(f, v, S.layers); stacked.forEach((fn, k) => (fns[k] = fn));
   S.layers.forEach((L) => { if (L.missing.length) S.missing.push(`layer ${L.i + 1} (${L.missing.join(' and ')})`); });
   if (S.missing.length) return S;
+  // the points along a side must fit on that side
+  for (const L of S.layers) { if (f.shape === 2 || L.surf !== 2 || L.smooth) continue;
+    for (let j = 0; j < f.keys.length; j++) { const sp = sidePts(v, L.i, j), len = sideLen(f, j);
+      if (sp.at.length && sp.at[sp.at.length - 1] >= len - 0.05) {
+        S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${L.i}a${j}o\\d+$`).test(k2));
+        S.error = `Layer ${L.i + 1}: the points on the ${f.walls[j].toLowerCase()} add up to ${num(show('len', sp.at[sp.at.length - 1], u))} ${UNITS.len[u]}, but that side is only ${num(show('len', len, u))} ${UNITS.len[u]} long. A point cannot sit outside the tank.`;
+        return S; } } }
   // the grid: about 40 000 small squares over the floor inside the glass
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -218,7 +279,7 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
   const maxTop = Math.max(...top), inH = H - gB;
   if (maxTop > inH + 1e-6) {   // higher than the tank itself: the first layer that sticks out gets its boxes marked
     const k0 = top.findIndex((x) => x > inH + 1e-6), i0 = S.layers[Math.max(0, k0)].i;
-    S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${i0}([dfbcw]|[pm]\\d+)$`).test(k2));
+    S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${i0}([dfbcw]|p\\d+|a\\d+n\\d+)$`).test(k2));
     S.error = `This is an aquarium, not a flower pot: the substrate would stick out of the tank. All layers together can be at most ${num(show('len', inH, u))} ${UNITS.len[u]} high (the "Height" minus the "Bottom glass").`;
   } else
   if (S.hw !== undefined && maxTop > S.hw) S.error = `The substrate reaches higher than the water. Even plants need their heads above the soil: the substrate can be at most ${num(show('len', S.hw, u))} ${UNITS.len[u]} high.`;
@@ -234,14 +295,16 @@ const inkOn = (hex: string) => { const n = parseInt(hex.slice(1), 16), l = 0.299
 const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></svg>';
 function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
-  const f = S.floor!, Hh = 230, pad = 40;
+  const f = S.floor!, Hh = 250, pad = 48;   // room around the tank for the measurements
   const pts = f.outer, xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
-  const k = Math.min((W - 2 * pad) / (maxx - minx || 1), (Hh - 2 * pad) / (maxy - miny || 1));
-  const ox = (W - (maxx - minx) * k) / 2 - minx * k, oy = (Hh - (maxy - miny) * k) / 2 - miny * k;
+  const room = W - pad - 58;   // the right side keeps a column for the layer tabs
+  const k = Math.min((room - pad) / (maxx - minx || 1), (Hh - 2 * pad) / (maxy - miny || 1));
+  const ox = pad + (room - pad - (maxx - minx) * k) / 2 - minx * k, oy = (Hh - (maxy - miny) * k) / 2 - miny * k;
   const T = (q: P): P => [ox + q[0] * k, oy + q[1] * k];
   const path = (q: P[]) => 'M' + q.map((p) => T(p).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
-  const topL = S.layers[S.layers.length - 1];
+  const topL = S.layers[Math.min(sel, S.layers.length - 1)] ?? S.layers[S.layers.length - 1];   // the chosen layer (Layer buttons above the drawing)
+  TOPMAP = { T, k };
   let out = `<path d="${path(f.outer)}" class="sz-outer"/><path d="${path(f.inner)}" fill="${TYPES[topL.type].colour}" opacity=".55" stroke="none"/>`;
   // where the side view looks from: an eye at the edge
   const C: P = [(minx + maxx) / 2, (miny + maxy) / 2], c2 = T(C), a = (view * Math.PI) / 180, dx = Math.sin(a), dy = Math.cos(a);
@@ -256,25 +319,53 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
   const eye: P = [c2[0] + dx * (hit + 16), c2[1] + dy * (hit + 16)];
   out += `<line x1="${eye[0].toFixed(1)}" y1="${eye[1].toFixed(1)}" x2="${(eye[0] - dx * 18).toFixed(1)}" y2="${(eye[1] - dy * 18).toFixed(1)}" class="ss-look" marker-end="url(#ss-arr)"/><circle cx="${eye[0].toFixed(1)}" cy="${eye[1].toFixed(1)}" r="5" class="ss-eye"><title>You look from here</title></circle>`;
   // "Front" at the front
-  const fr = T([C[0] + f.dir[0] * ((f.hi - f.lo) / 2 - 12 / k), C[1] + f.dir[1] * ((f.hi - f.lo) / 2 - 12 / k)]);   // "Front" just inside the front glass
+  const fr = T([C[0] + f.dir[0] * ((f.hi - f.lo) / 2 - 40 / k), C[1] + f.dir[1] * ((f.hi - f.lo) / 2 - 40 / k)]);   // "Front" just inside the front glass
   if (f.shape !== 2) out += `<text x="${fr[0]}" y="${fr[1]}" class="ss-front" text-anchor="middle" dominant-baseline="central">Front</text>`;
-  // the depths of the chosen layer at its points
+  // the chosen layer: depths at its corners; its points along the sides (drag along the side, double-tap = remove),
+  // the gaps between them ("20 | 20"); double-tap a side to add a point there
   const L = S.layers[sel]; if (L && f.shape !== 2 && L.surf === 2) {
+    const n = f.keys.length, cx = f.keys.reduce((a2, q) => a2 + q[0], 0) / n, cy = f.keys.reduce((a2, q) => a2 + q[1], 0) / n, edit = !L.lockH && !L.smooth;
+    let pts = '', labs = '';
     f.keys.forEach((q, j) => {
-      const p = T(q), d = v[`s${L.i}p${j}`];
-      out += `<circle cx="${p[0]}" cy="${p[1]}" r="4" class="ss-pt"/><text x="${p[0]}" y="${p[1] - 9}" class="sz-lab" text-anchor="middle">${has0(d) ? `${num(show('len', d!, u))} ${UNITS.len[u]}` : '?'}</text>`;
-      const m = v[`s${L.i}m${j}`]; if (!L.smooth && has0(m)) { const b = f.keys[(j + 1) % f.keys.length], mp = T([(q[0] + b[0]) / 2, (q[1] + b[1]) / 2]); out += `<circle cx="${mp[0]}" cy="${mp[1]}" r="3" class="ss-pt"/><text x="${mp[0]}" y="${mp[1] - 8}" class="sz-lab" text-anchor="middle">${num(show('len', m!, u))} ${UNITS.len[u]}</text>`; }
+      const b = f.keys[(j + 1) % n], A = T(q), B = T(b), len = sideLen(f, j) || 1;
+      let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+      const mid = T([(q[0] + b[0]) / 2, (q[1] + b[1]) / 2]); if ((mid[0] - T([cx, cy])[0]) * nx + (mid[1] - T([cx, cy])[1]) * ny < 0) { nx = -nx; ny = -ny; }   // outward
+      if (edit) out += `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" class="ss-tedge" data-tedge="${j}"><title>${esc(f.walls[j])}: double-tap to add a point</title></line>`;
+      const d = v[`s${L.i}p${j}`];
+      pts += `<circle cx="${A[0]}" cy="${A[1]}" r="4" class="ss-pt"/>`;
+      { const C0 = T([cx, cy]), ox2 = A[0] - C0[0], oy2 = A[1] - C0[1], ol = Math.hypot(ox2, oy2) || 1, lx2 = A[0] + (ox2 / ol) * 16, ly2 = A[1] + (oy2 / ol) * 12;   // the corner depth: outside the tank
+        labs += `<text x="${lx2.toFixed(1)}" y="${ly2.toFixed(1)}" class="sz-lab" text-anchor="${ox2 > 1 ? 'start' : ox2 < -1 ? 'end' : 'middle'}" dominant-baseline="central">${has0(d) ? `${num(show('len', d!, u))} ${UNITS.len[u]}` : '?'}</text>`; }
+      if (L.smooth) return;
+      const sp = sidePts(v, L.i, j); if (!sp.at.length && !gapType(v, L.i, j, 0)) return;
+      const cuts = [0, ...sp.at, len];
+      cuts.slice(1).forEach((x, g) => { const m = (cuts[g] + x) / 2 / len, gp: P = [A[0] + (B[0] - A[0]) * m + nx * 26, A[1] + (B[1] - A[1]) * m + ny * 26], ty = gapType(v, L.i, j, g);   // the gaps: the outer row
+        labs += `<text x="${gp[0].toFixed(1)}" y="${gp[1].toFixed(1)}" class="ss-gap" text-anchor="middle" dominant-baseline="central">${num(show('len', x - cuts[g], u))} ${UNITS.len[u]} ${ty === 1 ? '∩' : ty === 2 ? '∪' : ty === 3 ? '~' : '–'}</text>`; });
+      sp.at.forEach((x, k2) => { const m = Math.min(0.999, x / len), pp: P = [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m];
+        pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="4" class="ss-handle" style="--lc:${TYPES[L.type].colour}"/><line x1="${(pp[0] - nx * 5).toFixed(1)}" y1="${(pp[1] - ny * 5).toFixed(1)}" x2="${(pp[0] + nx * 5).toFixed(1)}" y2="${(pp[1] + ny * 5).toFixed(1)}" class="ss-tick"/>`;
+        if (edit) pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tpt="${j}:${k2}"><title>${esc(f.walls[j])} point ${k2 + 1} (${num(show('len', sp.d[k2], u))} ${UNITS.len[u]} deep): drag along the side, double-tap to remove</title></circle>`;
+        labs += `<text x="${(pp[0] + nx * 12).toFixed(1)}" y="${(pp[1] + ny * 12).toFixed(1)}" class="sz-lab ss-pdepth" text-anchor="middle" dominant-baseline="central">${num(show('len', sp.d[k2], u))} ${UNITS.len[u]}</text>`;   // depth: outside
+        labs += `<text x="${(pp[0] - nx * 11).toFixed(1)}" y="${(pp[1] - ny * 11).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${k2 + 1}.</text>`; });   // its number: inside
     });
+    out += pts + labs;
   }
+  // the LAYER TABS (like the side view): click a number to show that layer; the lock beside it locks sideways movement
+  if (S.layers.length > 1) S.layers.forEach((Ly, kk) => {
+    const y = Hh - 28 - kk * 24, tx = W - 44, on = kk === sel, lk = Ly.lockH, all = Ly.lock, col = TYPES[Ly.type].colour;
+    out += `<g class="ss-tab ss-ttab${on ? '' : ' ss-ttab-off'}" data-tsel="${kk}" style="--lc:${col};--li:${inkOn(col)}" role="button" tabindex="0" aria-pressed="${on}" aria-label="Show layer ${kk + 1} from above"><title>Layer ${kk + 1}${on ? ' (shown)' : ': click to show it from above'}</title>`
+      + `<rect x="${tx - 11}" y="${y - 9}" width="22" height="18" rx="9" data-tsel="${kk}"/><text x="${tx}" y="${y}" text-anchor="middle" dominant-baseline="central" data-tsel="${kk}">${kk + 1}</text></g>`;
+    const lx = tx + 15;
+    out += `<g class="ss-tlock${lk ? ' ss-tlock-on' : ''}${all ? ' ss-tlock-all' : ''}" data-hlock="${Ly.i}" role="button" tabindex="0" aria-label="${lk ? 'Unlock' : 'Lock'} sideways for layer ${kk + 1}"><title>${all ? `Layer ${kk + 1} is locked on its card (everything)` : `Layer ${kk + 1}: click to ${lk ? 'unlock sideways' : 'lock sideways (the points stay in place)'}`}</title>`
+      + `<rect x="${lx - 1}" y="${y - 9}" width="14" height="18" class="ss-tlock-hit" data-hlock="${Ly.i}"/><path d="M${lx + 1.5} ${y - 1}h9v7h-9z" class="ss-tlock-body" data-hlock="${Ly.i}"/><path d="M${lx + 3.5} ${y - 1}v-2.5a2.5 2.5 0 0 1 5 0${lk ? 'v2.5' : 'v-0.5'}" class="ss-tlock-arc" data-hlock="${Ly.i}"/></g>`;
+  });
   return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from above"><defs><marker id="ss-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="ss-arrhead"/></marker></defs>${out}</svg>`;
 }
 // the side view: for each step along the view, what touches the glass on that side (solid) and the highest part of
 // each layer further back (pale). The scale is the same from every side, so the tank never changes size while turning.
 // HANDLES (round dots) show exactly what can be dragged: a slope's back and front, each corner of an own shape,
 // the centre / wall of a cylinder; dragging the layer's top line itself moves the whole layer.
-type Handle = { layer: number; keys: string[]; label: string; x: number; y: number };
-type Edge = { layer: number; keys: string[]; label: string; a: number; b: number };   // between two handles
-type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number };
+type Handle = { layer: number; keys: string[]; label: string; x: number; y: number; pt?: { i: number; j: number; k: number }; gap?: { i: number; j: number; g: number }; inv?: boolean };   // pt: a point along a side (can slide)
+type Edge = { layer: number; keys: string[]; label: string; a: number; b: number; side?: { i: number; j: number } };   // between two handles
+type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number; ax: P; uOf: (sx: number) => number };
 function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 96, padTop = 30, padBot = 44;
   const a = (view * Math.PI) / 180, ax: P = [Math.cos(a), -Math.sin(a)];   // the screen's "right" on the floor
@@ -318,7 +409,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   const band = (arr: number[], kk: number, cls: string, grab: boolean) => { const p = prof(arr); if (p.length < 2) return '';
     return `<path d="M${p[0][0]} ${Y(gB)}L${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}L${p[p.length - 1][0]} ${Y(gB)}Z" fill="${TYPES[S.layers[kk].type].colour}" class="${cls}"${grab ? ` data-drag="${kk}"` : ''}>${grab ? `<title>Layer ${kk + 1}: drag to move the whole layer</title>` : ''}</path>`; };
   for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(tops[kk], kk, 'ss-layer ss-behind', false);
-  for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, S.layers[kk].lock ? 'ss-layer' : 'ss-layer ss-grab', !S.layers[kk].lock);
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, S.layers[kk].lockV ? 'ss-layer' : 'ss-layer ss-grab', !S.layers[kk].lockV);
   for (let kk = S.layers.length - 1; kk >= 0; kk--) { const p = prof(near[kk]); if (p.length > 1) out += `<path d="M${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-topline"/>`; }
   // the thickness of every layer at both ends of the view (the unit on the top label)
   const tlabels: { y: number; text: string }[][] = [[], []];   // [left end, right end], from the bottom layer up
@@ -353,7 +444,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
     out += `<text x="${(sd.x1 + sd.x2) / 2}" y="${yy + 13}" class="ss-small" text-anchor="middle">${sd.text}</text>`; });
   // the handles (dots) and the edges between them
   const handles: Handle[] = [], edges: Edge[] = [];
-  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lock) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
+  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lockV) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
   const ctr: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
   S.layers.forEach((Ly, kk) => {
     const i = Ly.i;
@@ -368,7 +459,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       at([ctr[0] + f.dir[0] * (f.hi - c) * 0.98, ctr[1] + f.dir[1] * (f.hi - c) * 0.98], kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`);
     }
     if (Ly.surf === 2) {
-      const n = f.keys.length, ring: { h: number; key: string; name: string; q: P }[] = [];
+      const n = f.keys.length, ring: { h: number; key: string; name: string; q: P; j?: number }[] = [];
       // only the dots you can actually see: corners and middle points on a wall that faces you
       const wallSeen = f.keys.map((q, j) => { const r2 = f.keys[(j + 1) % n], mx = (q[0] + r2[0]) / 2 - ctr[0], my = (q[1] + r2[1]) / 2 - ctr[1];
         let nx = r2[1] - q[1], ny = -(r2[0] - q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
@@ -380,8 +471,18 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
         return fz >= 0 && Y(zAt(q, kk)) < Y(fz) - 5; };   // sticks out by more than a (small) dot
       f.keys.forEach((q, j) => {
         const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97], cSeen = wallSeen[j] || wallSeen[(j + n - 1) % n] || peeks(qi);
-        ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi });
-        if (!Ly.smooth && has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: middle of ${/^(Side|Bow)/.test(f.walls[j]) ? '' : 'the '}${f.walls[j].toLowerCase().replace(/^side/, 'side')}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
+        ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi, j });
+        if (!Ly.smooth) { const b = f.keys[(j + 1) % n], sp = sidePts(v, i, j), len = sideLen(f, j) || 1;
+          sp.at.forEach((pos, kq) => { const x = Math.min(0.999, pos / len), mq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
+            const key = `s${i}a${j}n${kq}`, h = !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [key], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()} point ${kq + 1}`);
+            if (h >= 0) handles[h].pt = { i, j, k: kq };
+            ring.push({ h, key, name: `${f.walls[j].toLowerCase()} point ${kq + 1}`, q: mq, j }); });
+          { const cuts = [0, ...sp.at, len];   // the middle dot of a hill / valley: drag to make it higher / deeper
+            cuts.slice(1).forEach((c2, g) => { const ty = v[`s${i}a${j}g${g}`]; if (ty !== 1 && ty !== 2) return;
+              const x = (cuts[g] + c2) / 2 / len, gq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
+              if (!(wallSeen[j] || peeks(gq))) return;
+              const h2 = at(gq, kk, [`s${i}a${j}h${g}`], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()}, ${ty === 1 ? 'hill' : 'valley'} ${g + 1} (double-tap: ${ty === 1 ? 'valley' : 'calm'})`);
+              if (h2 >= 0) { handles[h2].gap = { i, j, g }; handles[h2].inv = ty === 2; } }); } }
       });
       ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
         // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
@@ -389,7 +490,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
         let nx = r2.q[1] - r.q[1], ny = -(r2.q[0] - r.q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
         if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
         const seen = nx * toward[0] + ny * toward[1] > 0.08;
-        if (seen && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h }); });
+        if (seen && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h, side: r.j !== undefined ? { i, j: r.j } : undefined }); });
     }
   });
   // a GRAB TAB per layer, outside the tank at the height of the layer's middle: the same size however thin the layer is
@@ -398,31 +499,33 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
     t.forEach((z, b) => { if (z < 0) return; sum += (z + (below[b] < 0 ? gB : below[b])) / 2; c++; }); if (c) tabs.push({ kk, y: Y(sum / c) }); });
   for (let j = 1; j < tabs.length; j++) if (tabs[j - 1].y - tabs[j].y < 21) tabs[j].y = tabs[j - 1].y - 21;   // never on top of each other
   const tx = right + 62;   // clear of the thickness labels
-  tabs.forEach(({ kk, y }) => { const Ly = S.layers[kk], lk = Ly.lock;
+  tabs.forEach(({ kk, y }) => { const Ly = S.layers[kk], lk = Ly.lockV, all = Ly.lock;   // the side view lock = up and down
     out += `<line x1="${right + 48}" y1="${y.toFixed(1)}" x2="${tx - 11}" y2="${y.toFixed(1)}" class="ss-tabline"/>`;
-    out += `<g class="ss-tab${lk ? ' ss-tab-locked' : ''}" ${lk ? '' : `data-drag="${kk}" `}style="--lc:${TYPES[Ly.type].colour};--li:${inkOn(TYPES[Ly.type].colour)}"><title>${lk ? `Layer ${kk + 1} is locked` : `Layer ${kk + 1}: drag up or down to move the whole layer`}</title>`
+    out += `<g class="ss-tab${lk ? ' ss-tab-locked' : ''}" ${lk ? '' : `data-drag="${kk}" `}style="--lc:${TYPES[Ly.type].colour};--li:${inkOn(TYPES[Ly.type].colour)}"><title>${lk ? `Layer ${kk + 1}: up and down is locked` : `Layer ${kk + 1}: drag up or down to move the whole layer`}</title>`
       + `<rect x="${tx - 11}" y="${(y - 9).toFixed(1)}" width="22" height="18" rx="9" ${lk ? '' : `data-drag="${kk}"`}/>`
       + `<text x="${tx}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" ${lk ? '' : `data-drag="${kk}"`}>${kk + 1}</text>`
       + `</g>`;
     // the lock beside the tab: click to lock / unlock this layer (the same as the button on the layer card)
     const lx = tx + 15, ly = y;
-    out += `<g class="ss-tlock${lk ? ' ss-tlock-on' : ''}" data-tlock="${Ly.i}" role="button" tabindex="0" aria-label="${lk ? 'Unlock' : 'Lock'} layer ${kk + 1}"><title>Layer ${kk + 1}: click to ${lk ? 'unlock' : 'lock (keeps its shape)'}</title>`
+    out += `<g class="ss-tlock${lk ? ' ss-tlock-on' : ''}${all ? ' ss-tlock-all' : ''}" data-tlock="${Ly.i}" role="button" tabindex="0" aria-label="${lk ? 'Unlock' : 'Lock'} up and down for layer ${kk + 1}"><title>${all ? `Layer ${kk + 1} is locked on its card (everything)` : `Layer ${kk + 1}: click to ${lk ? 'unlock up and down' : 'lock up and down (no depth changes)'}`}</title>`
       + `<rect x="${lx - 1}" y="${(ly - 9).toFixed(1)}" width="14" height="18" class="ss-tlock-hit" data-tlock="${Ly.i}"/>`
       + `<path d="M${lx + 1.5} ${(ly - 1).toFixed(1)}h9v7h-9z" class="ss-tlock-body" data-tlock="${Ly.i}"/>`
       + `<path d="M${lx + 3.5} ${(ly - 1).toFixed(1)}v-2.5a2.5 2.5 0 0 1 5 0${lk ? 'v2.5' : 'v-0.5'}" class="ss-tlock-arc" data-tlock="${Ly.i}"/></g>`; });
   edges.forEach((e, ei) => { const A = handles[e.a], B = handles[e.b]; out += `<line x1="${A.x.toFixed(1)}" y1="${A.y.toFixed(1)}" x2="${B.x.toFixed(1)}" y2="${B.y.toFixed(1)}" class="ss-edge" data-edge="${ei}"><title>${esc(e.label)}: drag up or down</title></line>`; });
   // a small dot with a bigger invisible grab area around it
-  handles.forEach((h, hi) => { out += `<g class="ss-hg"><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="4.5" class="ss-handle" style="--lc:${TYPES[S.layers[h.layer].type].colour}"/><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="8" class="ss-hit" data-handle="${hi}"><title>${esc(h.label)}: drag up or down</title></circle></g>`; });
-  return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side, ${viewName(view)}" class="ss-side">${out}</svg>`, scale: k, handles, edges, maxTop, limit: H };
+  handles.forEach((h, hi) => { out += `<g class="ss-hg${h.gap ? ' ss-gapdot' : ''}"><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="4.5" class="ss-handle" style="--lc:${TYPES[S.layers[h.layer].type].colour}"/><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="8" class="ss-hit" data-handle="${hi}"><title>${esc(h.label)}: drag up or down</title></circle></g>`; });
+  return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side, ${viewName(view)}" class="ss-side">${out}</svg>`, scale: k, handles, edges, maxTop, limit: H, ax, uOf: (sx: number) => (sx - W / 2) / k + (uMin + uMax) / 2 };
 }
 const viewName = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; return d < 23 || d >= 338 ? 'from the front' : d < 68 ? 'from the front right' : d < 113 ? 'from the right' : d < 158 ? 'from the back right' : d < 203 ? 'from the back' : d < 248 ? 'from the back left' : d < 293 ? 'from the left' : 'from the front left'; };
 
 // ---------- the card ----------
 type Ctx = { strip?: string; redraw?: () => void };
+let TOPMAP: { T: (q: P) => P; k: number } | null = null;   // the top view's scale (for dragging there)
 let VIEW = 0, SEL = 0;   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
 export function renderSubstrate(box: HTMLElement, st: Store, name: string, onChange: () => void, ctx: Ctx = {}) {
   const v = st.v, u = st.unit, lenU = UNITS.len[u];
-  const t = tankCalc(v, u), f = floorOf(v), layers = layersOf(v);
+  const t = tankCalc(v, u), f = floorOf(v); if (f) migrate(v, f);
+  const layers = layersOf(v);
   const val = (k: string) => (typeof v[k] === 'number' ? num(show('len', v[k]!, u)) : '');
   const field = (k: string, label: string, kind: Kind = 'len', star = true) => `<div><label for="in-${k}">${esc(label)} (${kind === 'num' ? 'kg/L' : UNITS[kind][u]})${star ? '<span class="sz-star" aria-hidden="true">*</span>' : ''}</label><input id="in-${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${k}" data-kind="${kind}" value="${kind === 'num' ? (typeof v[k] === 'number' ? num(v[k]!) : '') : val(k)}"></div>`;
   const cyl = f?.shape === 2;
@@ -433,16 +536,28 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     if (L.surf === 0) depth = field(`s${i}d`, L.smooth ? 'Depth at the highest point below' : 'Depth');
     else if (cyl && L.surf === 1) depth = field(`s${i}w`, 'Depth at the wall') + field(`s${i}c`, 'Depth in the centre');
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, 'Depth at the back') + field(`s${i}f`, 'Depth at the front');
-    else if (f) { const filled = f.keys.filter((_, j) => has0(v[`s${i}m${j}`])).length;
-      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids"${filled ? ' open' : ''}><summary>Depths between two corners <small>(optional${filled ? `, ${filled} filled in` : ''})</small></summary><div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}m${j}`, f.walls[j], 'len', false)).join('')}</div></details>`); }
+    else if (f) {
+      // the points along each side: its own group with a Curved switch, a row per point (depth, place, ×) and "+ Add"
+      const total = f.keys.reduce((a, _, j) => a + Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), 0);
+      const groups = f.keys.map((_, j) => {
+        const n = Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), len = sideLen(f, j), mx = maxPts(len), wall = f.walls[j], from = f.names[j].toLowerCase();
+        const rows = Array.from({ length: n }, (_, k) => `<div class="ss-prow"><span class="ss-pn">${k + 1}.</span>${field(`s${i}a${j}n${k}`, 'Depth')}${field(`s${i}a${j}o${k}`, k === 0 ? `From ${from}` : `From point ${k}`)}<button type="button" class="sz-ic sz-x" data-pdel="${i}:${j}:${k}" aria-label="Remove ${wall.toLowerCase()} point ${k + 1}" ${L.lockV ? 'disabled' : ''}>×</button></div>`).join('');
+        const full = n >= mx, ends = [from, ...Array.from({ length: n }, (_, k) => `point ${k + 1}`), f.names[(j + 1) % f.keys.length].toLowerCase()];
+        const gaps = `<div class="ss-gaps"><p class="ss-gaptitle">${n ? 'Between the points' : 'Along the side'}</p>${ends.slice(1).map((e2, g) => { const ty = gapType(v, i, j, g);
+          return `<div class="ss-grow"><span class="ss-gname">${esc(ends[g])} → ${esc(e2)}</span><span class="ss-seg" role="group" aria-label="Shape between ${esc(ends[g])} and ${esc(e2)}">${GAPS.map((nm, q) => `<button type="button" class="sz-mini" data-gap="${i}:${j}:${g}:${GAPKEY[q]}" aria-pressed="${ty === GAPKEY[q]}" ${L.lockV ? 'disabled' : ''}>${nm}</button>`).join('')}</span>${ty === 1 || ty === 2 ? field(`s${i}a${j}h${g}`, ty === 1 ? 'Height' : 'Depth') : '<div></div>'}</div>`; }).join('')}</div>`;
+        return `<div class="ss-sgrp"><div class="ss-sghead"><b>${esc(wall)}</b><small>${num(show('len', len, u))} ${lenU}</small>
+</div>
+          ${rows}${gaps}<button type="button" class="sz-mini ss-padd" data-padd="${i}:${j}" ${full || L.lockH ? 'disabled' : ''}>+ Add a ${esc(wall.toLowerCase())} point</button>${full ? `<small class="ss-full">A ${num(show('len', len, u))} ${lenU} side can have up to ${mx} point${mx === 1 ? '' : 's'} (1 for every ${u === 'i' ? '2 in' : '5 cm'}).</small>` : ''}</div>`;
+      }).join('');
+      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids"${total ? ' open' : ''}><summary>Points along the sides <small>(optional${total ? `, ${total} added` : ''})</small></summary><div class="ss-sgrps">${groups}</div></details>`); }
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
     return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
         <span class="sz-tools"><button type="button" class="sz-ic" data-lup="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move layer ${i + 1} down">↓</button><button type="button" class="sz-ic" data-ldown="${i}" ${i === layers.length - 1 ? 'disabled' : ''} aria-label="Move layer ${i + 1} up">↑</button><button type="button" class="sz-ic ss-lock" data-llock="${i}" aria-pressed="${L.lock}" aria-label="${L.lock ? 'Unlock' : 'Lock'} layer ${i + 1}" title="${L.lock ? 'Locked: keeps its shape. Click to unlock.' : 'Lock this layer (it keeps its shape)'}">${L.lock ? LOCK : OPEN}</button><button type="button" class="sz-ic sz-x" data-ldel="${i}" ${layers.length <= 1 ? 'disabled' : ''} aria-label="Remove layer ${i + 1}">×</button></span></header>
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
-      <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lock ? 'disabled' : ''}>${s}</button>`).join('')}</div>
-      ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lock ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(straight on top; the bottom follows layer ${i})</small></button>` : ''}
-      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${L.lock ? depth.replace(/<input /g, '<input readonly ') : depth}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : ''}</section>`;
+      <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lockV ? 'disabled' : ''}>${s}</button>`).join('')}</div>
+      ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lockV ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(straight on top; the bottom follows layer ${i})</small></button>` : ''}
+      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
     : `<p class="ss-tank-line ss-need">First the tank: fill in its shape and size here (it is shared with Tank size).</p>`;
@@ -451,7 +566,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     <div class="sz-grid"><div class="sz-left"><div class="ss-layers">${layerHtml}</div>
       <button type="button" class="sz-mini" data-ladd>+ Add a layer</button>
       <p class="sz-legend"><span class="sz-star">*</span> Needed for the result.</p></div>
-    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption><div data-top></div></figure>
+    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
       <figure class="sz-draw"><figcaption>Seen from the side <span class="ss-viewname" data-viewname></span></figcaption><p class="ss-rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg> Drag to rotate</p><div class="ss-views" role="group" aria-label="Turn the side view">${['Front', 'Right', 'Back', 'Left'].map((n, i) => `<button type="button" class="sz-mini" data-view="${i * 90}">${n}</button>`).join('')}</div><div class="ss-sidebox" data-side></div><p class="sz-hint" data-shint aria-live="polite"></p></figure>` : ''}</div></div>
     <div class="tl-out" data-sout></div><div class="sz-notes" data-snotes></div>`;
 
@@ -505,6 +620,22 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelector('[data-ladd]')!.addEventListener('click', () => { v.sN = n + 1; SEL = n; rebuild(); });
   box.querySelectorAll<HTMLButtonElement>('[data-lup]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.lup!; moveLayer(i, i - 1); rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldown]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldown!; moveLayer(i, i + 1); rebuild(); }));
+  // points along a side: add in the middle of the biggest gap (at the depth the layer has there), remove, curved
+  const addPoint = (i: number, j: number, at?: number) => { if (!f) return; const sp = sidePts(v, i, j), len = sideLen(f, j);
+    if (sp.at.length >= maxPts(len)) return false;
+    if (at === undefined) { const cuts = [0, ...sp.at, len]; let best = 0; for (let q = 1; q < cuts.length; q++) if (cuts[q] - cuts[q - 1] > cuts[best + 1] - cuts[best]) best = q - 1; at = (cuts[best] + cuts[best + 1]) / 2; }
+    at = Math.round(Math.min(len - 0.5, Math.max(0.5, at)) * 10) / 10; if (sp.at.some((x) => Math.abs(x - at!) < 0.5)) return false;
+    const a = f.keys[j], b = f.keys[(j + 1) % f.keys.length], L = layersOf(v)[i], fn = thicknessFn(f, v, L), x = at / (len || 1);
+    const c: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
+    const q: P = [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x], qi: P = [c[0] + (q[0] - c[0]) * 0.97, c[1] + (q[1] - c[1]) * 0.97];
+    const d = fn ? Math.round(Math.max(0, fn(qi)) * 10) / 10 : 0;
+    setSide(v, i, j, [...sp.at, at], [...sp.d, d]); return true; };
+  const delPoint = (i: number, j: number, k: number) => { const sp = sidePts(v, i, j); sp.at.splice(k, 1); sp.d.splice(k, 1); setSide(v, i, j, sp.at, sp.d); };
+  box.querySelectorAll<HTMLButtonElement>('[data-padd]').forEach((b) => b.addEventListener('click', () => { const [i, j] = b.dataset.padd!.split(':').map(Number); SEL = i; if (addPoint(i, j)) rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-pdel]').forEach((b) => b.addEventListener('click', () => { const [i, j, k] = b.dataset.pdel!.split(':').map(Number); SEL = i; delPoint(i, j, k); rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g, q] = b.dataset.gap!.split(':').map(Number);
+    if (q) v[`s${i}a${j}g${g}`] = q; else delete v[`s${i}a${j}g${g}`];
+    if (q === 1 || q === 2) { if (!has0(v[`s${i}a${j}h${g}`])) v[`s${i}a${j}h${g}`] = 2; } else delete v[`s${i}a${j}h${g}`]; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.smooth!; if (v[`s${i}g`] === 1) delete v[`s${i}g`]; else v[`s${i}g`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-llock]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.llock!; if (v[`s${i}x`] === 1) delete v[`s${i}x`]; else v[`s${i}x`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldel]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldel!; KEYS(i).forEach((k) => delete v[k]); for (let k = i + 1; k < n; k++) moveLayer(k, k - 1); v.sN = n - 1; SEL = 0; rebuild(); }));
@@ -512,23 +643,76 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
 
   // the side view: drag the empty part sideways = walk around the tank; a DOT = that depth only; an EDGE between two dots =
   // both its corners; the COLOURED LAYER = the whole layer. Nothing can be dragged above the top edge of the tank.
+  // the TOP VIEW: drag a point along its side; double-tap a side = a new point, a point = remove it
+  const topBox = box.querySelector<HTMLElement>('[data-top]'), thint = box.querySelector<HTMLElement>('[data-thint]');
+  const tIdle = 'Drag a point along its side. Double-tap a side to add a point, a point to remove it.';
+  if (topBox && f) {
+    if (thint) thint.textContent = tIdle;
+    let tl: { j: number; k: number; at: number[]; x0: number; y0: number; len: number } | null = null, tT = 0, tX = 0, tY = 0;
+    const svgXY = (e: PointerEvent): P => { const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width; return [(e.clientX - r.left) * sc, (e.clientY - r.top) * sc]; };
+    topBox.addEventListener('pointerdown', (e) => {
+      const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
+      if (ts !== null) { e.preventDefault(); SEL = +ts; update(); return; }
+      if (hl !== null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); return; }
+      const pt = tg.getAttribute('data-tpt'), ed = tg.getAttribute('data-tedge'), Ly = layersOf(v)[SEL];
+      if ((pt === null && ed === null) || !TOPMAP || !Ly) return;
+      const now = performance.now(), dbl = now - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl ? 0 : now; tX = e.clientX; tY = e.clientY;
+      e.preventDefault();
+      if (pt !== null) { const [j, k] = pt.split(':').map(Number);
+        if (dbl) { if (Ly.lockV) { if (thint) thint.textContent = 'Up and down is locked for this layer (side view), so its points cannot be removed.'; return; } delPoint(Ly.i, j, k); anchor = '[data-top]'; rebuild(); return; }
+        tl = { j, k, at: sidePts(v, Ly.i, j).at, x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
+      if (ed !== null && dbl) { const j = +ed, A = TOPMAP.T(f.keys[j]), B = TOPMAP.T(f.keys[(j + 1) % f.keys.length]), P0 = svgXY(e), ex = B[0] - A[0], ey = B[1] - A[1];
+        const tt = Math.min(1, Math.max(0, ((P0[0] - A[0]) * ex + (P0[1] - A[1]) * ey) / (ex * ex + ey * ey || 1)));
+        if (addPoint(Ly.i, j, tt * sideLen(f, j))) { anchor = '[data-top]'; rebuild(); } else if (thint) thint.textContent = `No room for another point there (a ${num(show('len', sideLen(f, j), st.unit))} ${UNITS.len[st.unit]} side can have up to ${maxPts(sideLen(f, j))}).`; }
+    });
+    topBox.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const tg = e.target as Element, ts = tg.getAttribute?.('data-tsel'), hl = tg.getAttribute?.('data-hlock');
+      if (ts != null) { e.preventDefault(); SEL = +ts; update(); } else if (hl != null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); } });
+    topBox.addEventListener('pointermove', (e) => {
+      if (!tl || !TOPMAP) return; const Ly = layersOf(v)[SEL], j = tl.j, A = TOPMAP.T(f.keys[j]), B = TOPMAP.T(f.keys[(j + 1) % f.keys.length]);
+      const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width, ex = B[0] - A[0], ey = B[1] - A[1];
+      const along = (((e.clientX - tl.x0) * sc * ex + (e.clientY - tl.y0) * sc * ey) / (ex * ex + ey * ey || 1)) * tl.len;
+      const at2 = [...tl.at], prev = tl.k ? at2[tl.k - 1] : 0, next = tl.k < at2.length - 1 ? at2[tl.k + 1] : tl.len;
+      at2[tl.k] = Math.min(next - 0.5, Math.max(prev + 0.5, tl.at[tl.k] + along)); setSide(v, Ly.i, j, at2, sidePts(v, Ly.i, j).d);
+      const cur = sidePts(v, Ly.i, j).at;
+      if (thint) thint.textContent = `Moving: ${f.walls[j].toLowerCase()} point ${tl.k + 1} · ` + [...cur, tl.len].map((x, q) => num(show('len', x - (q ? cur[q - 1] : 0), st.unit))).join(' | ') + ` ${UNITS.len[st.unit]}`;
+      box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if (k2.startsWith(`s${Ly.i}a${j}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
+      update();
+    });
+    const tEnd = () => { if (tl) { save(st); onChange(); } tl = null; if (thint) thint.textContent = tIdle; };
+    topBox.addEventListener('pointerup', tEnd); topBox.addEventListener('pointercancel', tEnd);
+  }
   const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');
   if (sideBox) {
     let mode: 'turn' | 'move' | null = null, x0 = 0, y0 = 0, v0 = 0, keys: string[] = [], start: Values = {}, what = '', room = Infinity, fl: Floor | null = null;
+    let slide: { i: number; j: number; k: number; at: number[]; uA: number; uB: number; len: number } | null = null, lastT = 0, lastX = 0, lastY = 0, inv = new Set<string>();   // inv: a valley gets deeper when you drag down
     const say = (t: string) => { if (hint) hint.textContent = t; };
-    const idle = 'Drag a dot to change that depth, an edge between two dots to move that edge, or a layer (or its number tab on the right) to move the whole layer.';
-    const whole = (d: number) => { const Ly = layersOf(v)[d], i = Ly.i; return Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|[pm]\\d+)$`).test(k2) && has0(v[k2])); };
+    const idle = 'Drag a dot to change that depth (a point along a side also slides sideways), an edge to move that edge, or a layer (or its number tab) to move the whole layer. Double-tap an edge to add a point, a point to remove it.';
+    const whole = (d: number) => { const Ly = layersOf(v)[d], i = Ly.i; return Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|p\\d+|a\\d+n\\d+)$`).test(k2) && has0(v[k2])); };
     say(idle);
     sideBox.addEventListener('pointerover', (e) => { if (mode || !side) return; const t = e.target as Element, h = t.getAttribute('data-handle'), ed = t.getAttribute('data-edge'), d = t.getAttribute('data-drag');
       if (h !== null) say(`${side.handles[+h].label}: drag up or down.`); else if (ed !== null) say(`${side.edges[+ed].label}: drag up or down.`); else if (d !== null) say(`Layer ${+d + 1}: drag up or down to move the whole layer.`); else if (t.getAttribute('data-tlock') !== null) say(t.closest('g')?.querySelector('title')?.textContent + '.'); else say(idle); });
-    const flipLock = (i: number) => { if (v[`s${i}x`] === 1) delete v[`s${i}x`]; else v[`s${i}x`] = 1; SEL = i; anchor = '[data-side]'; rebuild(); };
+    const flipLock = (i: number) => { if (v[`s${i}x`] === 1) return; if (v[`s${i}xv`] === 1) delete v[`s${i}xv`]; else v[`s${i}xv`] = 1; SEL = i; anchor = '[data-side]'; rebuild(); };   // up and down only (the card lock wins)
     sideBox.addEventListener('keydown', (e) => { const l = (e.target as Element).getAttribute?.('data-tlock'); if (l !== null && l !== undefined && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flipLock(+l); } });
     sideBox.addEventListener('pointerdown', (e) => {
       const tgt = e.target as Element; if (!sideBox.querySelector('svg') || !side) return;
       const lockOf = tgt.getAttribute('data-tlock'); if (lockOf !== null) { e.preventDefault(); flipLock(+lockOf); return; }
-      x0 = e.clientX; y0 = e.clientY; v0 = VIEW; sideBox.setPointerCapture(e.pointerId); start = { ...v };
       const h = tgt.getAttribute('data-handle'), ed = tgt.getAttribute('data-edge'), d = tgt.getAttribute('data-drag');
-      if (h !== null) { keys = side.handles[+h].keys; what = side.handles[+h].label; mode = 'move'; }
+      // DOUBLE TAP: on an edge = a new point there; on a point along a side = remove it
+      const now = performance.now(), dbl = now - lastT < 380 && Math.hypot(e.clientX - lastX, e.clientY - lastY) < 14; lastT = dbl ? 0 : now; lastX = e.clientX; lastY = e.clientY;
+      if (dbl && f) {
+        const H2 = h !== null ? side.handles[+h] : null, E2 = ed !== null ? side.edges[+ed] : null;
+        if (H2?.pt) { e.preventDefault(); delPoint(H2.pt.i, H2.pt.j, H2.pt.k); SEL = H2.pt.i; anchor = '[data-side]'; rebuild(); return; }
+        if (H2?.gap) { e.preventDefault(); const { i, j, g } = H2.gap, ty = v[`s${i}a${j}g${g}`]; if (ty === 1) v[`s${i}a${j}g${g}`] = 2; else { v[`s${i}a${j}g${g}`] = 3; delete v[`s${i}a${j}h${g}`]; } SEL = i; anchor = '[data-side]'; rebuild(); return; }
+        if (E2?.side) { const { i, j } = E2.side, A = f.keys[j], B = f.keys[(j + 1) % f.keys.length], uA = A[0] * side.ax[0] + A[1] * side.ax[1], uB = B[0] * side.ax[0] + B[1] * side.ax[1];
+          const svg = sideBox.querySelector('svg')!, r = svg.getBoundingClientRect(), uu = side.uOf((e.clientX - r.left) / (r.width / W));
+          if (Math.abs(uB - uA) > 1e-6) { e.preventDefault(); const len = sideLen(f, j), tt = Math.min(1, Math.max(0, (uu - uA) / (uB - uA)));
+            if (addPoint(i, j, tt * len)) { SEL = i; anchor = '[data-side]'; rebuild(); } else say(`No room for another point there (a ${num(show('len', len, st.unit))} ${UNITS.len[st.unit]} side can have up to ${maxPts(len)}).`); return; } }
+      }
+      x0 = e.clientX; y0 = e.clientY; v0 = VIEW; sideBox.setPointerCapture(e.pointerId); start = { ...v }; slide = null;
+      inv = new Set(h !== null && side.handles[+h].inv ? side.handles[+h].keys : []);
+      if (h !== null) { keys = side.handles[+h].keys; what = side.handles[+h].label; mode = 'move';
+        const pt = side.handles[+h].pt; if (pt && f && !layersOf(v)[pt.i].lockH) { const A = f.keys[pt.j], B = f.keys[(pt.j + 1) % f.keys.length];
+          slide = { ...pt, at: sidePts(v, pt.i, pt.j).at, uA: A[0] * side.ax[0] + A[1] * side.ax[1], uB: B[0] * side.ax[0] + B[1] * side.ax[1], len: sideLen(f, pt.j) }; } }
       else if (ed !== null) { keys = side.edges[+ed].keys; what = side.edges[+ed].label; mode = 'move'; }
       else if (d !== null) { keys = whole(+d); what = `Layer ${+d + 1}, the whole layer`; mode = 'move'; }
       else mode = 'turn';
@@ -543,14 +727,20 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       const svg = sideBox.querySelector('svg')!, px = svg.getBoundingClientRect().width / W;
       const dz = -(e.clientY - y0) / px / (side?.scale || 1);
       // the real limit: only stop when the substrate itself would reach the top edge (not earlier because another part is high)
-      const put = (d: number) => keys.forEach((k2) => { if (has0(start[k2])) v[k2] = Math.max(0, Math.floor((start[k2]! + d) * 10) / 10); });
+      const put = (d: number) => keys.forEach((k2) => { if (has0(start[k2])) v[k2] = Math.max(0, Math.floor((start[k2]! + (inv.has(k2) ? -d : d)) * 10) / 10); });
       put(dz); let atTop = false;
       if (dz > 0 && fl && topOf(v, fl) > room + 1e-6) {
         let lo = 0, hi = dz; for (let it = 0; it < 14; it++) { const mid = (lo + hi) / 2; put(mid); if (topOf(v, fl) > room + 1e-6) hi = mid; else lo = mid; }
         put(lo); atTop = true;
       }
-      say(atTop ? `Moving: ${what} (this is the top edge of the tank)` : `Moving: ${what}`);
-      box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const x = v[inp.dataset.k!]; if (keys.includes(inp.dataset.k!) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
+      // a point along a side also slides sideways (when you see that side well enough)
+      let gaps = '';
+      if (slide) { const sl = slide, cur = sidePts(v, sl.i, sl.j), at2 = [...sl.at], span = (sl.uB - sl.uA) / (sl.len || 1);
+        if (Math.abs(span) > 0.3) { const along = (e.clientX - x0) / px / (side?.scale || 1) / span, prev = sl.k ? at2[sl.k - 1] : 0, next = sl.k < at2.length - 1 ? at2[sl.k + 1] : sl.len;
+          at2[sl.k] = Math.min(next - 0.5, Math.max(prev + 0.5, sl.at[sl.k] + along)); setSide(v, sl.i, sl.j, at2, cur.d); }
+        const now2 = sidePts(v, sl.i, sl.j).at; gaps = ' · ' + [...now2, sl.len].map((x, q) => num(show('len', x - (q ? now2[q - 1] : 0), st.unit))).join(' | ') + ` ${UNITS.len[st.unit]}`; }
+      say((atTop ? `Moving: ${what} (this is the top edge of the tank)` : `Moving: ${what}`) + gaps);
+      box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if ((keys.includes(k2) || (slide && k2.startsWith(`s${slide.i}a${slide.j}o`))) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
     const end = () => { if (mode === 'move') { save(st); onChange(); } mode = null; sideBox.classList.remove('ss-lift', 'ss-turning'); say(idle); };
