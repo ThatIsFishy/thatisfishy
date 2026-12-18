@@ -373,8 +373,9 @@ html.ps-open { overflow: hidden; }
 .lab svg .ss-pt { fill: var(--water); }
 .lab svg .ss-behind { opacity: .38; }
 .lab .ss-typerow { grid-template-columns: minmax(0, 1fr); }
-.lab svg .ss-handle { fill: var(--lc); stroke: var(--water); stroke-width: 2.5; cursor: ns-resize; }
-.lab svg .ss-handle:hover { r: 8; stroke: var(--ink); }
+.lab svg .ss-handle { fill: var(--lc); stroke: var(--water); stroke-width: 2; cursor: ns-resize; }
+.lab svg .ss-hg:hover .ss-handle { r: 6.5; stroke: var(--ink); }
+.lab svg .ss-hit { fill: transparent; cursor: ns-resize; }
 /* Substrate side view, 18 Dec: corners, measurements, edges, the rotate label */
 .lab svg .ss-corner { stroke: var(--water); stroke-width: 1; opacity: .45; }
 .lab svg .ss-corner-back { stroke-dasharray: 4 4; opacity: .35; }

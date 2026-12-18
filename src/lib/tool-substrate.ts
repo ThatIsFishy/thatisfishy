@@ -32,7 +32,7 @@ const ok = (x?: number) => typeof x === 'number' && isFinite(x) && x > 0;
 const has0 = (x?: number) => typeof x === 'number' && isFinite(x) && x >= 0;
 
 // ---------- the floor: corners for "Own shape", the front-to-back direction ----------
-type Floor = { shape: number; inner: P[]; outer: P[]; keys: P[]; names: string[]; dir: P; lo: number; hi: number; R?: number; c?: P };
+type Floor = { shape: number; inner: P[]; outer: P[]; keys: P[]; names: string[]; walls: string[]; dir: P; lo: number; hi: number; R?: number; c?: P };
 function floorOf(v: Values): Floor | null {
   const t = tankCalc(v);
   if (!t.outer || !t.inner) return null;
@@ -45,10 +45,17 @@ function floorOf(v: Values): Floor | null {
   else if (sh === 4) names = ['The corner', 'End of the first wall', 'Front right', 'Front left', 'End of the second wall'];
   else if (sh === 5) names = ['Back left', 'Back right', 'Front right', 'Middle of the bow', 'Front left'];
   else names = keys.map((_, i) => `Corner ${String.fromCharCode(65 + i)}`);
+  // the walls between two corners (for the middle points): short names, the fold's title says the rest
+  let walls: string[];
+  if (sh === 0 || sh === 1) walls = ['Back', 'Right', 'Front', 'Left'];
+  else if (sh === 3) walls = ['First wall', 'Front, first half', 'Front, second half', 'Second wall'];
+  else if (sh === 4) walls = ['First wall', 'Right short side', 'Front', 'Left short side', 'Second wall'];
+  else if (sh === 5) walls = ['Back', 'Right', 'Bow, right half', 'Bow, left half', 'Left'];
+  else walls = keys.map((_, i) => `Side ${String.fromCharCode(65 + i)}–${String.fromCharCode(65 + ((i + 1) % keys.length))}`);
   // front-to-back: corner tanks from the corner towards the front glass; the rest from the back wall (y = 0) to the front
   const dir: P = sh === 3 || sh === 4 ? [Math.SQRT1_2, Math.SQRT1_2] : [0, 1];
   const pr = t.inner.map((q) => q[0] * dir[0] + q[1] * dir[1]);   // inside the glass: the typed front / back depth is right against the glass
-  const f: Floor = { shape: sh, inner: t.inner, outer: o, keys, names, dir, lo: Math.min(...pr), hi: Math.max(...pr) };
+  const f: Floor = { shape: sh, inner: t.inner, outer: o, keys, names, walls, dir, lo: Math.min(...pr), hi: Math.max(...pr) };
   if (sh === 2) { f.c = [0, 0]; f.R = Math.max(...t.inner.map((q) => Math.hypot(q[0], q[1]))); }
   return f;
 }
@@ -370,11 +377,11 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       const last = done.lastIndexOf(true), front = near[0].map((_, b) => Math.max(...near.map((a) => a[b])));
       const peeks = (q: P) => { if (zAt(q, last) - zAt(q, kk) > 0.05) return false;
         const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); let fz = -1; for (let d = 0; d <= 4 && fz < 0; d++) fz = Math.max(front[Math.max(0, Math.min(bins, b - d))], front[Math.max(0, Math.min(bins, b + d))]);   // the nearest column that has a front
-        return fz >= 0 && Y(zAt(q, kk)) < Y(fz) - 12; };
+        return fz >= 0 && Y(zAt(q, kk)) < Y(fz) - 5; };   // sticks out by more than a (small) dot
       f.keys.forEach((q, j) => {
         const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97], cSeen = wallSeen[j] || wallSeen[(j + n - 1) % n] || peeks(qi);
         ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi });
-        if (!Ly.smooth && has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
+        if (!Ly.smooth && has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: middle of ${/^(Side|Bow)/.test(f.walls[j]) ? '' : 'the '}${f.walls[j].toLowerCase().replace(/^side/, 'side')}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
       });
       ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
         // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
@@ -404,7 +411,8 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       + `<path d="M${lx + 1.5} ${(ly - 1).toFixed(1)}h9v7h-9z" class="ss-tlock-body" data-tlock="${Ly.i}"/>`
       + `<path d="M${lx + 3.5} ${(ly - 1).toFixed(1)}v-2.5a2.5 2.5 0 0 1 5 0${lk ? 'v2.5' : 'v-0.5'}" class="ss-tlock-arc" data-tlock="${Ly.i}"/></g>`; });
   edges.forEach((e, ei) => { const A = handles[e.a], B = handles[e.b]; out += `<line x1="${A.x.toFixed(1)}" y1="${A.y.toFixed(1)}" x2="${B.x.toFixed(1)}" y2="${B.y.toFixed(1)}" class="ss-edge" data-edge="${ei}"><title>${esc(e.label)}: drag up or down</title></line>`; });
-  handles.forEach((h, hi) => { out += `<circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="6" class="ss-handle" data-handle="${hi}" style="--lc:${TYPES[S.layers[h.layer].type].colour}"><title>${esc(h.label)}: drag up or down</title></circle>`; });
+  // a small dot with a bigger invisible grab area around it
+  handles.forEach((h, hi) => { out += `<g class="ss-hg"><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="4.5" class="ss-handle" style="--lc:${TYPES[S.layers[h.layer].type].colour}"/><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="8" class="ss-hit" data-handle="${hi}"><title>${esc(h.label)}: drag up or down</title></circle></g>`; });
   return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side, ${viewName(view)}" class="ss-side">${out}</svg>`, scale: k, handles, edges, maxTop, limit: H };
 }
 const viewName = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; return d < 23 || d >= 338 ? 'from the front' : d < 68 ? 'from the front right' : d < 113 ? 'from the right' : d < 158 ? 'from the back right' : d < 203 ? 'from the back' : d < 248 ? 'from the back left' : d < 293 ? 'from the left' : 'from the front left'; };
@@ -426,7 +434,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     else if (cyl && L.surf === 1) depth = field(`s${i}w`, 'Depth at the wall') + field(`s${i}c`, 'Depth in the centre');
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, 'Depth at the back') + field(`s${i}f`, 'Depth at the front');
     else if (f) { const filled = f.keys.filter((_, j) => has0(v[`s${i}m${j}`])).length;
-      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids"${filled ? ' open' : ''}><summary>Depths between two corners <small>(optional${filled ? `, ${filled} filled in` : ''})</small></summary><div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}m${j}`, `Between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % f.keys.length].toLowerCase()}`, 'len', false)).join('')}</div></details>`); }
+      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids"${filled ? ' open' : ''}><summary>Depths between two corners <small>(optional${filled ? `, ${filled} filled in` : ''})</small></summary><div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}m${j}`, f.walls[j], 'len', false)).join('')}</div></details>`); }
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
     return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
