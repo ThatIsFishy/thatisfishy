@@ -552,7 +552,8 @@ const viewName = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 
 // ---------- the card ----------
 type Ctx = { strip?: string; redraw?: () => void };
 let TOPMAP: { T: (q: P) => P; k: number } | null = null;   // the top view's scale (for dragging there)
-let VIEW = 0, SEL = 0;   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
+let VIEW = 0, SEL = 0;
+const OPENF = new Set<number>();   // the layers whose "Points along the sides" fold is open (kept while the card is drawn again)   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
 export function renderSubstrate(box: HTMLElement, st: Store, name: string, onChange: () => void, ctx: Ctx = {}) {
   const v = st.v, u = st.unit, lenU = UNITS.len[u];
   const t = tankCalc(v, u), f = floorOf(v); if (f) migrate(v, f);
@@ -580,7 +581,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
 </div>
           ${rows}${gaps}<button type="button" class="sz-mini ss-padd" data-padd="${i}:${j}" ${full || L.lockH ? 'disabled' : ''}>+ Add a ${esc(wall.toLowerCase())} point</button>${full ? `<small class="ss-full">A ${num(show('len', len, u))} ${lenU} side can have up to ${mx} point${mx === 1 ? '' : 's'} (1 for every ${u === 'i' ? '2 in' : '5 cm'}).</small>` : ''}</div>`;
       }).join('');
-      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids"${total ? ' open' : ''}><summary>Points along the sides <small>(optional${total ? `, ${total} added` : ''})</small></summary><div class="ss-sgrps">${groups}</div></details>`); }
+      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids" data-fold="${i}"${total || OPENF.has(i) ? ' open' : ''}><summary>Points along the sides <small>(optional${total ? `, ${total} added` : ''})</small></summary><div class="ss-sgrps">${groups}</div></details>`); }
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
     return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
@@ -664,6 +665,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const delPoint = (i: number, j: number, k: number) => { const sp = sidePts(v, i, j); sp.at.splice(k, 1); sp.d.splice(k, 1); setSide(v, i, j, sp.at, sp.d); };
   box.querySelectorAll<HTMLButtonElement>('[data-padd]').forEach((b) => b.addEventListener('click', () => { const [i, j] = b.dataset.padd!.split(':').map(Number); SEL = i; if (addPoint(i, j)) rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-pdel]').forEach((b) => b.addEventListener('click', () => { const [i, j, k] = b.dataset.pdel!.split(':').map(Number); SEL = i; delPoint(i, j, k); rebuild(); }));
+  box.querySelectorAll<HTMLDetailsElement>('details[data-fold]').forEach((d) => d.addEventListener('toggle', () => { const i = +d.dataset.fold!; if (d.open) OPENF.add(i); else OPENF.delete(i); }));
   box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g] = b.dataset.gap!.split(':').map(Number);
     if (v[`s${i}a${j}g${g}`] === 1) { delete v[`s${i}a${j}g${g}`]; delete v[`s${i}a${j}h${g}`]; delete v[`s${i}a${j}e${g}`]; }
     else if (f) { const sp = sidePts(v, i, j), cuts = [0, ...sp.at, sideLen(f, j)]; v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = 2; v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; }   // a 2 cm hill, its top in the middle
