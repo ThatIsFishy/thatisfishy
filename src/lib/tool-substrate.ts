@@ -109,6 +109,18 @@ export type Sub = {
   tankOk: boolean; floor: Floor | null; layers: (Layer & { litres?: number; dry?: number; wet?: number; maxTop?: number })[];
   missing: string[]; error?: string; bad: string[]; notes: string[]; litres?: number; dry?: number; wet?: number; waterLeft?: number; swim?: number; water?: number; hw?: number; H?: number; gB?: number;
 };
+// the highest point of all layers together (above the floor glass), on a quick grid: used while dragging
+function topOf(v: Values, f: Floor): number {
+  const Ls = layersOf(v), fns = Ls.map((Ly) => thicknessFn(f, v, Ly));
+  const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 70;
+  let top = 0;
+  for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { if (!inside([x, y], f.inner)) continue;
+    let z = 0; fns.forEach((fn) => { if (fn) z += Math.max(0, fn([x, y])); }); if (z > top) top = z; }
+  // the corners themselves (the grid can miss a sharp peak)
+  f.inner.forEach((q) => { const c: P = [q[0] * 0.999 + (x0 + x1) / 2 * 0.001, q[1] * 0.999 + (y0 + y1) / 2 * 0.001]; let z = 0; fns.forEach((fn) => { if (fn) z += Math.max(0, fn(c)); }); if (z > top) top = z; });
+  return top;
+}
 export function layersOf(v: Values): Layer[] {
   const n = Math.max(1, Math.round(v.sN ?? 1));
   return Array.from({ length: n }, (_, i) => {
@@ -431,7 +443,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   // both its corners; the COLOURED LAYER = the whole layer. Nothing can be dragged above the top edge of the tank.
   const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');
   if (sideBox) {
-    let mode: 'turn' | 'move' | null = null, x0 = 0, y0 = 0, v0 = 0, keys: string[] = [], start: Values = {}, what = '', room = Infinity;
+    let mode: 'turn' | 'move' | null = null, x0 = 0, y0 = 0, v0 = 0, keys: string[] = [], start: Values = {}, what = '', room = Infinity, fl: Floor | null = null;
     const say = (t: string) => { if (hint) hint.textContent = t; };
     const idle = 'Drag a dot to change that depth, an edge between two dots to move that edge, or a layer (or its number tab on the right) to move the whole layer.';
     const whole = (d: number) => { const Ly = layersOf(v)[d], i = Ly.i; return Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|[pm]\\d+)$`).test(k2) && has0(v[k2])); };
@@ -449,7 +461,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       else if (ed !== null) { keys = side.edges[+ed].keys; what = side.edges[+ed].label; mode = 'move'; }
       else if (d !== null) { keys = whole(+d); what = `Layer ${+d + 1}, the whole layer`; mode = 'move'; }
       else mode = 'turn';
-      room = side.limit - side.maxTop;   // raising any depth lifts the top by at most the same amount
+      room = side.limit - (subCalc(v, st.unit).gB ?? 0);   // the room above the floor glass, up to the top edge
+      fl = floorOf(v);
       sideBox.classList.add(mode === 'turn' ? 'ss-turning' : 'ss-lift'); if (mode === 'move') say(`Moving: ${what}`);
       e.preventDefault();
     });
@@ -457,9 +470,15 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       if (!mode) return;
       if (mode === 'turn') { VIEW = v0 - (e.clientX - x0) * 0.6; update(); return; }
       const svg = sideBox.querySelector('svg')!, px = svg.getBoundingClientRect().width / W;
-      let dz = -(e.clientY - y0) / px / (side?.scale || 1);
-      if (dz > room) { dz = Math.max(0, room); say(`Moving: ${what} (this is the top edge of the tank)`); } else say(`Moving: ${what}`);
-      keys.forEach((k2) => { if (has0(start[k2])) v[k2] = Math.max(0, Math.floor((start[k2]! + dz) * 10) / 10); });
+      const dz = -(e.clientY - y0) / px / (side?.scale || 1);
+      // the real limit: only stop when the substrate itself would reach the top edge (not earlier because another part is high)
+      const put = (d: number) => keys.forEach((k2) => { if (has0(start[k2])) v[k2] = Math.max(0, Math.floor((start[k2]! + d) * 10) / 10); });
+      put(dz); let atTop = false;
+      if (dz > 0 && fl && topOf(v, fl) > room + 1e-6) {
+        let lo = 0, hi = dz; for (let it = 0; it < 14; it++) { const mid = (lo + hi) / 2; put(mid); if (topOf(v, fl) > room + 1e-6) hi = mid; else lo = mid; }
+        put(lo); atTop = true;
+      }
+      say(atTop ? `Moving: ${what} (this is the top edge of the tank)` : `Moving: ${what}`);
       box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const x = v[inp.dataset.k!]; if (keys.includes(inp.dataset.k!) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
