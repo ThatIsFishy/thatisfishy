@@ -79,7 +79,12 @@ function sidePts(v: Values, i: number, j: number): { at: number[]; d: number[]; 
   for (let k = 0; k < n; k++) { const o = v[`s${i}a${j}o${k}`], dd = v[`s${i}a${j}n${k}`]; if (!ok(o) || !has0(dd)) { good = false; continue; } pos += o!; at.push(pos); d.push(dd!); }
   return { at, d, ok: good };
 }
-export function setSide(v: Values, i: number, j: number, at: number[], d: number[]) {   // writes a side's points (sorted by place)
+export function setSide(v: Values, i: number, j: number, at: number[], d: number[], len?: number) {   // writes a side's points (sorted by place)
+  const old = sidePts(v, i, j).at;
+  if (len && old.length === at.length) {   // same points, new places: each curve top keeps its place in proportion to its gap
+    const oc = [0, ...old, len], nc = [0, ...[...at].sort((a2, b2) => a2 - b2), len];
+    for (let g = 0; g < oc.length - 1; g++) { const ee = v[`s${i}a${j}e${g}`]; if (typeof ee !== 'number') continue; const og = oc[g + 1] - oc[g], ng = nc[g + 1] - nc[g];
+      if (og > 0 && ng > 0) v[`s${i}a${j}e${g}`] = Math.round(ee * (ng / og) * 10) / 10; } }
   if (Math.round(v[`s${i}a${j}N`] ?? 0) !== at.length) Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[ghe]\\d+$`).test(k)) delete v[k]; });   // new gaps: calm again
   Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[no]\\d+$`).test(k)) delete v[k]; });
   const ord = at.map((_, k) => k).sort((a, b) => at[a] - at[b]); let prev = 0;
@@ -573,10 +578,10 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       const total = f.keys.reduce((a, _, j) => a + Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), 0);
       const groups = f.keys.map((_, j) => {
         const n = Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), len = sideLen(f, j), mx = maxPts(len), wall = f.walls[j], from = f.names[j].toLowerCase();
-        const rows = Array.from({ length: n }, (_, k) => `<div class="ss-prow"><span class="ss-pn">${k + 1}.</span>${field(`s${i}a${j}n${k}`, 'Depth')}${field(`s${i}a${j}o${k}`, k === 0 ? `From ${from}` : `From point ${k}`)}<button type="button" class="sz-ic sz-x" data-pdel="${i}:${j}:${k}" aria-label="Remove ${wall.toLowerCase()} point ${k + 1}" ${L.lockV ? 'disabled' : ''}>×</button></div>`).join('');
+        const rows = Array.from({ length: n }, (_, k) => `<div class="ss-prow"><span class="ss-pn">${k + 1}.</span>${field(`s${i}a${j}n${k}`, 'Depth')}${field(`s${i}a${j}o${k}`, k === 0 ? `From ${from}` : `From point ${k}`)}<button type="button" class="sz-ic ss-mid" data-pmid="${i}:${j}:${k}" title="Back to the middle (between its neighbours)" aria-label="Move ${wall.toLowerCase()} point ${k + 1} back to the middle" ${L.lockH ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h7M14 12h7M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14"/></svg></button><button type="button" class="sz-ic sz-x" data-pdel="${i}:${j}:${k}" aria-label="Remove ${wall.toLowerCase()} point ${k + 1}" ${L.lockV ? 'disabled' : ''}>×</button></div>`).join('');
         const full = n >= mx, ends = [from, ...Array.from({ length: n }, (_, k) => `point ${k + 1}`), f.names[(j + 1) % f.keys.length].toLowerCase()];
         const gaps = `<div class="ss-gaps"><p class="ss-gaptitle">${n ? 'Between the points' : 'Along the side'}</p>${ends.slice(1).map((e2, g) => { const ty = gapType(v, i, j, g);
-          return `<div class="ss-grow${ty ? ' ss-grow-c' : ''}"><span class="ss-gname">${esc(ends[g])} → ${esc(e2)}</span><button type="button" class="ss-smooth ss-sc" role="switch" aria-checked="${!!ty}" data-gap="${i}:${j}:${g}" ${L.lockV ? 'disabled' : ''} aria-label="Curve between ${esc(ends[g])} and ${esc(e2)}"><span class="ss-sl">Straight</span><span class="ss-sw" aria-hidden="true"></span><span class="ss-sl">Curve</span></button>${ty ? field(`s${i}a${j}h${g}`, 'Height') + field(`s${i}a${j}e${g}`, `From ${ends[g]}`) : ''}</div>`; }).join('')}<p class="ss-gaphelp">Height: 2 = a 2 ${lenU} hill, −2 = a 2 ${lenU} valley (from the straight line between the two points).</p></div>`;
+          return `<div class="ss-grow${ty ? ' ss-grow-c' : ''}"><span class="ss-gname">${esc(ends[g])} → ${esc(e2)}</span><button type="button" class="ss-smooth ss-sc" role="switch" aria-checked="${!!ty}" data-gap="${i}:${j}:${g}" ${L.lockV ? 'disabled' : ''} aria-label="Curve between ${esc(ends[g])} and ${esc(e2)}"><span class="ss-sl">Straight</span><span class="ss-sw" aria-hidden="true"></span><span class="ss-sl">Curve</span></button>${ty ? field(`s${i}a${j}h${g}`, 'Height') + field(`s${i}a${j}e${g}`, `From ${ends[g]}`) + `<button type="button" class="sz-ic ss-mid" data-gmid="${i}:${j}:${g}" title="Back to the middle of the gap" aria-label="Move the top of this curve back to the middle" ${L.lockH ? 'disabled' : ''}><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12h7M14 12h7M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14\"/></svg></button>` : ''}</div>`; }).join('')}<p class="ss-gaphelp">Height: 2 = a 2 ${lenU} hill, −2 = a 2 ${lenU} valley (from the straight line between the two points).</p></div>`;
         return `<div class="ss-sgrp"><div class="ss-sghead"><b>${esc(wall)}</b><small>${num(show('len', len, u))} ${lenU}</small>
 </div>
           ${rows}${gaps}<button type="button" class="sz-mini ss-padd" data-padd="${i}:${j}" ${full || L.lockH ? 'disabled' : ''}>+ Add a ${esc(wall.toLowerCase())} point</button>${full ? `<small class="ss-full">A ${num(show('len', len, u))} ${lenU} side can have up to ${mx} point${mx === 1 ? '' : 's'} (1 for every ${u === 'i' ? '2 in' : '5 cm'}).</small>` : ''}</div>`;
@@ -664,6 +669,11 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     setSide(v, i, j, [...sp.at, at], [...sp.d, d]); return true; };
   const delPoint = (i: number, j: number, k: number) => { const sp = sidePts(v, i, j); sp.at.splice(k, 1); sp.d.splice(k, 1); setSide(v, i, j, sp.at, sp.d); };
   box.querySelectorAll<HTMLButtonElement>('[data-padd]').forEach((b) => b.addEventListener('click', () => { const [i, j] = b.dataset.padd!.split(':').map(Number); SEL = i; if (addPoint(i, j)) rebuild(); }));
+  // ↔ back to the middle: a point halfway between its neighbours (corner or point); a curve top halfway along its gap
+  box.querySelectorAll<HTMLButtonElement>('[data-pmid]').forEach((b) => b.addEventListener('click', () => { if (!f) return; const [i, j, k] = b.dataset.pmid!.split(':').map(Number), sp = sidePts(v, i, j), len = sideLen(f, j);
+    const prev = k ? sp.at[k - 1] : 0, next = k < sp.at.length - 1 ? sp.at[k + 1] : len, at2 = [...sp.at]; at2[k] = Math.round((prev + next) / 2 * 10) / 10; setSide(v, i, j, at2, sp.d, len); SEL = i; rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-gmid]').forEach((b) => b.addEventListener('click', () => { if (!f) return; const [i, j, g] = b.dataset.gmid!.split(':').map(Number), cuts = [0, ...sidePts(v, i, j).at, sideLen(f, j)];
+    v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-pdel]').forEach((b) => b.addEventListener('click', () => { const [i, j, k] = b.dataset.pdel!.split(':').map(Number); SEL = i; delPoint(i, j, k); rebuild(); }));
   box.querySelectorAll<HTMLDetailsElement>('details[data-fold]').forEach((d) => d.addEventListener('toggle', () => { const i = +d.dataset.fold!; if (d.open) OPENF.add(i); else OPENF.delete(i); }));
   box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g] = b.dataset.gap!.split(':').map(Number);
@@ -716,7 +726,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width, ex = B[0] - A[0], ey = B[1] - A[1];
       const along = (((e.clientX - tl.x0) * sc * ex + (e.clientY - tl.y0) * sc * ey) / (ex * ex + ey * ey || 1)) * tl.len;
       const at2 = [...tl.at], prev = tl.k ? at2[tl.k - 1] : 0, next = tl.k < at2.length - 1 ? at2[tl.k + 1] : tl.len;
-      at2[tl.k] = Math.min(next - 0.5, Math.max(prev + 0.5, tl.at[tl.k] + along)); setSide(v, Ly.i, j, at2, sidePts(v, Ly.i, j).d);
+      at2[tl.k] = Math.min(next - 0.5, Math.max(prev + 0.5, tl.at[tl.k] + along)); setSide(v, Ly.i, j, at2, sidePts(v, Ly.i, j).d, tl.len);
       const cur = sidePts(v, Ly.i, j).at;
       if (thint) thint.textContent = `Moving: ${f.walls[j].toLowerCase()} point ${tl.k + 1} · ` + [...cur, tl.len].map((x, q) => num(show('len', x - (q ? cur[q - 1] : 0), st.unit))).join(' | ') + ` ${UNITS.len[st.unit]}`;
       box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if (k2.startsWith(`s${Ly.i}a${j}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
