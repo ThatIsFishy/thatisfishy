@@ -80,7 +80,7 @@ export function inset(poly: P[], g: number): P[] | null {
 const arc = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, steps = 40): P[] =>
   Array.from({ length: steps + 1 }, (_, i) => { const t = a0 + ((a1 - a0) * i) / steps; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)] as P; });
 
-// a custom tank with its own sides: sides s1…sn (A–B, B–C, …, last–A) and the lines from A to C, D, …
+// a custom tank with its own sides: sides s1…sn (A–B, B–C, …, last–A) and the diagonals from A to C, D, …
 // The shape is built triangle by triangle around corner A. null = the numbers cannot make a closed shape.
 function fan(sides: number[], diag: number[], len: (x: number) => string): { pts: P[] } | { bad: string; keys: string[] } {
   const n = sides.length, pts: P[] = [[0, 0], [sides[0], 0]];
@@ -90,7 +90,7 @@ function fan(sides: number[], diag: number[], len: (x: number) => string): { pts
     const a = pts[0], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (r0 + r1 <= d || r0 + d <= r1 || r1 + d <= r0) {
       // the triangle A, this corner, the next corner does not close: the line from A (or the last side) must lie in this range
-      const what = i + 1 < n - 1 ? `"Line A–${L(i + 1)}"` : `"Side ${L(n - 1)}–A"`;
+      const what = i + 1 < n - 1 ? `"Diagonal A–${L(i + 1)}"` : `"Side ${L(n - 1)}–A"`;
       return { keys: [`s${i + 1}`, i + 1 < n - 1 ? `d${i + 1}` : `s${n}`], bad: `You are not alone: I am confused by all these numbers too. Calm down, here is the problem: with "Side ${L(i)}–${L(i + 1)}" as it is, ${what} must be between ${len(Math.abs(d - r1))} and ${len(d + r1)}, otherwise the shape does not close. Check "Side ${L(i)}–${L(i + 1)}" and ${what}.` };
     }
     const x = (d * d + r0 * r0 - r1 * r1) / (2 * d), h = Math.sqrt(Math.max(0, r0 * r0 - x * x));
@@ -148,7 +148,7 @@ export function tankCalc(v: Values, u: Unit = 'm'): Tank {
       if (s > 0) { const R = s / (2 * Math.sin(Math.PI / n)); outer = Array.from({ length: n }, (_, i) => { const a = Math.PI / 2 + Math.PI / n + (2 * Math.PI * i) / n; return [R * Math.cos(a), R * Math.sin(a)] as P; }); }
     } else {
       const sides = Array.from({ length: n }, (_, i) => need(`s${i + 1}`, `side ${L(i)}–${L((i + 1) % n)}`));
-      const diag = Array.from({ length: n - 3 }, (_, i) => need(`d${i + 2}`, `line A–${L(i + 2)}`));
+      const diag = Array.from({ length: n - 3 }, (_, i) => need(`d${i + 2}`, `diagonal A–${L(i + 2)}`));
       if (!t.missing.length) { const r = fan(sides, diag, r1); if ('bad' in r) { t.error = r.bad; t.bad.push(...r.keys); } else outer = r.pts; }
     }
   }
@@ -229,7 +229,7 @@ export function renderSize(box: HTMLElement, st: Store, name: string, onChange: 
       const nm = (i: number) => `${L(i)}–${L((i + 1) % n)}`;
       const sideBox = (i: number) => `<div class="sz-side"><label for="in-s${i + 1}">Side ${nm(i)} (${lenU})<span class="sz-star" aria-hidden="true">*</span></label><div class="sz-row"><input id="in-s${i + 1}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="s${i + 1}" data-kind="len" value="${val(`s${i + 1}`, 'len')}"><span class="sz-tools"><button type="button" class="sz-ic" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move side ${nm(i)} up">↑</button><button type="button" class="sz-ic" data-down="${i}" ${i === n - 1 ? 'disabled' : ''} aria-label="Move side ${nm(i)} down">↓</button><button type="button" class="sz-ic sz-x" data-del="${i}" ${n <= 3 ? 'disabled' : ''} aria-label="Remove side ${nm(i)}">×</button></span></div></div>`;
       sideList = `<div class="sz-sidelist">${Array.from({ length: n }, (_, i) => sideBox(i)).join('')}</div>`;
-      fields = Array.from({ length: n - 3 }, (_, i) => field(`d${i + 2}`, `Line A–${L(i + 2)}`, 'len')).join('') + field('H', 'Height', 'len');
+      fields = Array.from({ length: n - 3 }, (_, i) => field(`d${i + 2}`, `Diagonal A–${L(i + 2)}`, 'len')).join('') + field('H', 'Height', 'len');
       extra += `<div class="sz-sides"><button type="button" class="sz-mini" data-add ${n >= MAXN ? 'disabled' : ''}>+ Add a side</button></div>`;
     }
   }
@@ -237,7 +237,7 @@ export function renderSize(box: HTMLElement, st: Store, name: string, onChange: 
   const glassBox = shape === 7 ? '' : `<div class="sz-glass"><label class="sz-tick"><input type="checkbox" data-glass ${glass ? 'checked' : ''}> My measurements include the glass</label>
     ${glass ? `<div class="tl-in">${field('gS', 'Side glass', 'thick', false)}${field('gB', 'Bottom glass', 'thick', false)}</div>` : '<p class="sz-hint">Measured inside the glass: nothing is taken off.</p>'}
     <div class="tl-in sz-lvl">${field('lvl', 'Empty space above the water (up to the top edge)', 'len', false)}</div></div>`;
-  const howto = shape === 6 && !reg ? `<p class="sz-howtext">How to measure: measure every side, then put the tape on corner <b>A</b> and measure to every corner that is not next to it (the dashed lines). A question mark shows what is still missing.</p>` : '';
+  const howto = shape === 6 && !reg ? `<p class="sz-howtext">How to measure: measure every side, then put the tape on corner <b>A</b> and measure the diagonals to every corner that is not next to it (the dashed lines). A question mark shows what is still missing.</p>` : '';
   box.innerHTML = `<h2 class="tl-name">${esc(name)}${ctx.strip ?? ''}</h2>
     <p class="sz-q">Which shape is your tank?</p><div class="sz-shapes" role="group" aria-label="Shape of the tank">${shapes}</div>
     <div class="sz-grid"><div class="sz-left">${extra}${sideList}<div class="tl-in">${fields}</div>${shape === 4 ? '<p class="sz-hint sz-assume">The two short side panes are calculated from the other three measurements and taken as the same length. If they are different, choose Custom.<span data-short></span></p>' : ''}${glassBox}<p class="sz-legend"><span class="sz-star">*</span> Needed for the volume.</p></div>
@@ -307,7 +307,7 @@ export function renderSize(box: HTMLElement, st: Store, name: string, onChange: 
   box.querySelector<HTMLInputElement>('[data-glass]')?.addEventListener('change', (e) => { v.tGlass = (e.target as HTMLInputElement).checked ? 1 : 0; rebuild(); });
   box.querySelector<HTMLInputElement>('[data-reg]')?.addEventListener('change', (e) => { v.tReg = (e.target as HTMLInputElement).checked ? 1 : 0; rebuild(); });
   box.querySelector('[data-add]')?.addEventListener('click', () => { v.tN = Math.min(MAXN, n + 1); rebuild(); });
-  // moving or removing a side changes where the corners are, so the lines from A to the changed corners are emptied
+  // moving or removing a side changes where the corners are, so the diagonals from A to the changed corners are emptied
   // (the drawing then shows them with a question mark, to be measured again)
   const clearLines = (from: number) => { for (let k = Math.max(2, from); k <= MAXN; k++) delete v[`d${k}`]; };
   const swap = (i: number, j: number) => { const a = v[`s${i + 1}`], b = v[`s${j + 1}`]; v[`s${i + 1}`] = b; v[`s${j + 1}`] = a; const c = Math.max(i, j); if (c >= 2 && c <= n - 2) delete v[`d${c}`]; rebuild(); };

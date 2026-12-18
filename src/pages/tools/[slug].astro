@@ -23,7 +23,7 @@ const page = await getPage('tools');
 const hidden = !!noticeOf(page.data);           // the Tools page is still set to Nothing here yet
 const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool.data.line}</p>` : '');
 ---
-<Base title={tool.data.title} description={tool.data.description || tool.data.line} index={!hidden} noindex={hidden} kind="Tools" hand>
+<Base title={tool.data.title} description={tool.data.description || tool.data.line} index={!hidden} noindex={hidden} kind="Tools" hand wide>
   <div class="lab tp">
     <p class="tp-back"><a href="/tools/">← All tools</a></p>
     <span class="tp-pic" set:html={TOOL_ICONS[tool.id] ?? ''} />
@@ -60,7 +60,7 @@ const intro = (await introHtml(tool.data.intro)) || (tool.data.line ? `<p>${tool
 </Base>
 
 <style>
-  .tp { max-width: 86rem; margin: 0 auto; }
+  .tp { max-width: 110rem;   /* his choice, 18 Dec: the whiteboards keep their width, the working panel gets the room */ margin: 0 auto; }
   .tp h1 { text-align: center; }
   .tp-back { margin: 0 0 .5rem; }
   .tp-back a { color: var(--muted); text-decoration: none; } .tp-back a:hover { text-decoration: underline; }

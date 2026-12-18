@@ -23,7 +23,7 @@ const hidden = !!noticeOf(page.data);
 const tools = (await getCollection('tools')).sort((a, b) => (a.data.position ?? 999) - (b.data.position ?? 999) || a.data.title.localeCompare(b.data.title));
 const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="17" fill="var(--surface)" stroke="currentColor" stroke-width="2.2"/><circle cx="27.5" cy="10.5" r="2.2" fill="currentColor"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 ---
-<Base title="Plan a project" description="Use several aquarium tools together: type your values once and every tool uses them." index={!hidden} noindex={hidden} kind="Tools" hand>
+<Base title="Plan a project" description="Use several aquarium tools together: type your values once and every tool uses them." index={!hidden} noindex={hidden} kind="Tools" hand wide>
   <div class="lab dz">
     <h1>Plan a project</h1>
     <nav class="lab-modes" aria-label="How to use the tools">
@@ -88,7 +88,7 @@ const arrow = (d: string) => `<svg viewBox="0 0 40 40" width="50" height="50" ar
 </Base>
 
 <style>
-  .dz { max-width: 86rem; margin: 0 auto; }
+  .dz { max-width: 110rem;   /* his choice, 18 Dec: the whiteboards keep their width, the working panel gets the room */ margin: 0 auto; }
   /* the project name on the whiteboard (replaces "Your project") */
   .dz-sum .dz-sum-h { display: flex; align-items: baseline; gap: .2rem; }
   .wb-name { flex: 1; min-width: 0; font: 700 1.9rem/1 var(--hand); color: var(--wb-green); background: transparent !important; border: 0 !important; border-bottom: 2px dashed transparent !important; border-radius: 0 !important; padding: 0 !important; }

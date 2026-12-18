@@ -367,3 +367,16 @@ html.ps-open { overflow: hidden; }
 .lab .ss-typerow { grid-template-columns: minmax(0, 1fr); }
 .lab svg .ss-handle { fill: var(--lc); stroke: var(--water); stroke-width: 2.5; cursor: ns-resize; }
 .lab svg .ss-handle:hover { r: 8; stroke: var(--ink); }
+/* Substrate side view, 18 Dec: corners, measurements, edges, the rotate label */
+.lab svg .ss-corner { stroke: var(--water); stroke-width: 1; opacity: .45; }
+.lab svg .ss-corner-back { stroke-dasharray: 4 4; opacity: .35; }
+.lab svg .ss-dim { stroke: var(--muted); stroke-width: 1; }
+.lab svg .ss-muted { fill: var(--muted); }
+.lab svg .ss-wtext { fill: #2F7DB8; }
+.lab svg .ss-edge { stroke: transparent; stroke-width: 12; cursor: ns-resize; }
+.lab svg .ss-edge:hover { stroke: color-mix(in srgb, var(--water) 35%, transparent); }
+.lab svg .ss-grab { cursor: grab; }
+.lab .ss-sidebox.ss-lift svg .ss-grab { cursor: grabbing; }
+.lab .ss-rotate { margin: 0 0 .35rem; display: flex; align-items: center; justify-content: center; gap: .35rem; font: 600 .85rem var(--head); color: var(--water); }
+.lab .ss-rotate svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.lab .ss-viewname { font: 400 .9rem var(--body, inherit); color: var(--muted); }

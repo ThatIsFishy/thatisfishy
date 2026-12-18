@@ -54,6 +54,7 @@ nav.main > a:not([aria-current="page"]):focus-visible, .has-sub > a:not([aria-cu
 .theme { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); padding: .3rem .6rem; cursor: pointer; font: inherit; }
 
 main { max-width: var(--page-max); margin: auto; padding: 2rem 1.2rem 4rem; }
+main.main-wide { max-width: 112rem; }   /* the Tools working pages (his choice, 18 Dec) */
 .lead { font-size: 1.2rem; color: var(--muted); max-width: 38rem; }
 .btn { display: inline-block; font: 700 1rem var(--head); background: var(--water); color: var(--bg); padding: .65rem 1.2rem; border-radius: 8px; text-decoration: none; border: 0; cursor: pointer; }
 .btn.alt { background: transparent; color: var(--ink); border: 2px solid var(--line); }

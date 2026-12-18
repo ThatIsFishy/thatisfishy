@@ -24,8 +24,8 @@ import { getLabels, hasLabel, getGalleryLabels, hasGalleryLabel, colorOf, getAll
 
 // index: put this page in the site search. kind: the small label in search results. image: a picture for the result.
 // labels / status: shown in the search results (up to 5 labels after the title; a small "Readable, more coming…" or "Nothing here yet…" box).
-interface Props { title?: string; description?: string; noindex?: boolean; index?: boolean; kind?: string; image?: string; labels?: { name: string; color: string }[]; status?: 'wip' | 'empty'; hand?: boolean; }
-const { title, description: rawDescription = TAGLINE, noindex = false, index = false, kind = 'Page', image, labels: searchLabels = [], status, hand = false } = Astro.props;
+interface Props { title?: string; description?: string; noindex?: boolean; index?: boolean; kind?: string; image?: string; labels?: { name: string; color: string }[]; status?: 'wip' | 'empty'; hand?: boolean; wide?: boolean; }   // wide: the Tools working pages (about 112rem)
+const { title, description: rawDescription = TAGLINE, noindex = false, index = false, kind = 'Page', image, labels: searchLabels = [], status, hand = false, wide = false } = Astro.props;
 const fontFiles = [oswald500, oswald600, oswald700, lora400, ...(hand ? [caveat600, caveat700] : [])];
 // The description may come from the Introduction text, which can hold headings and links: use plain text.
 const description = plainText(rawDescription) || TAGLINE;
@@ -162,7 +162,7 @@ const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(
       </div>
     </div>
     </div>
-    <main id="main" data-pagefind-body={index ? '' : undefined} data-pagefind-meta={index ? `type:${kind}` : undefined} data-pagefind-filter={index ? 'type[data-kind]' : undefined} data-kind={index ? kind : undefined}>
+    <main id="main" class={wide ? 'main-wide' : undefined} data-pagefind-body={index ? '' : undefined} data-pagefind-meta={index ? `type:${kind}` : undefined} data-pagefind-filter={index ? 'type[data-kind]' : undefined} data-kind={index ? kind : undefined}>
       {index && image && <span hidden data-pagefind-meta={`image:${image}`}></span>}
       {index && searchLabels.length > 0 && <span hidden data-pagefind-ignore data-pagefind-meta="labels">{JSON.stringify(searchLabels.slice(0, 5))}</span>}
       {index && status && <span hidden data-pagefind-meta={`status:${status}`}></span>}
