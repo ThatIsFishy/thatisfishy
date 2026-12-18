@@ -80,7 +80,7 @@ function sidePts(v: Values, i: number, j: number): { at: number[]; d: number[]; 
   return { at, d, ok: good };
 }
 export function setSide(v: Values, i: number, j: number, at: number[], d: number[]) {   // writes a side's points (sorted by place)
-  if (Math.round(v[`s${i}a${j}N`] ?? 0) !== at.length) Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[gh]\\d+$`).test(k)) delete v[k]; });   // new gaps: calm again
+  if (Math.round(v[`s${i}a${j}N`] ?? 0) !== at.length) Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[ghe]\\d+$`).test(k)) delete v[k]; });   // new gaps: calm again
   Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[no]\\d+$`).test(k)) delete v[k]; });
   const ord = at.map((_, k) => k).sort((a, b) => at[a] - at[b]); let prev = 0;
   ord.forEach((k, r) => { v[`s${i}a${j}o${r}`] = Math.round((at[k] - prev) * 10) / 10; prev += v[`s${i}a${j}o${r}`]!; v[`s${i}a${j}n${r}`] = d[k]; });
@@ -91,6 +91,10 @@ function migrate(v: Values, f: Floor) {
   const n = Math.max(1, Math.round(v.sN ?? 1));
   for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { if (v[`s${i}a${j}c`] === undefined) return; const was = v[`s${i}a${j}c`] === 1; delete v[`s${i}a${j}c`];   // the old per-side Curved switch: its gaps become Calm
     if (was) for (let g = 0; g <= Math.round(v[`s${i}a${j}N`] ?? 0); g++) if (!v[`s${i}a${j}g${g}`]) v[`s${i}a${j}g${g}`] = 3; });
+  // calm (3) / hill (1) / valley (2) became one Curve with a signed height
+  for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { for (let g = 0; g <= Math.round(v[`s${i}a${j}N`] ?? 0); g++) { const ty = v[`s${i}a${j}g${g}`];
+    if (ty === 2) { v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = -(v[`s${i}a${j}h${g}`] ?? 0); } else if (ty === 3) { v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = 0; }
+    if (v[`s${i}a${j}g${g}`] === 1 && v[`s${i}a${j}e${g}`] === undefined) { const cuts = [0, ...sidePts(v, i, j).at, sideLen(f, j)]; if (g < cuts.length - 1) v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; } } });   // its top in the middle
   for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { const m = v[`s${i}m${j}`]; if (m === undefined) return; delete v[`s${i}m${j}`];
     if (has0(m) && !v[`s${i}a${j}N`]) setSide(v, i, j, [Math.round(sideLen(f, j) / 2 * 10) / 10], [m!]); });
 }
@@ -107,9 +111,18 @@ function curveAt(t: number[], y: number[], x: number) {
   const h00 = 2 * s ** 3 - 3 * s ** 2 + 1, h10 = s ** 3 - 2 * s ** 2 + s, h01 = -2 * s ** 3 + 3 * s ** 2, h11 = s ** 3 - s ** 2;
   return h00 * y[k] + h10 * h * m0 + h01 * y[k + 1] + h11 * h * m1;
 }
-export const GAPS = ['Straight', 'Calm', 'Hill', 'Valley'], GAPKEY = [0, 3, 1, 2];   // button order → stored type (0 straight, 3 calm, 1 hill, 2 valley)
-const gapType = (v: Values, i: number, j: number, g: number) => Math.round(v[`s${i}a${j}g${g}`] ?? 0);
-const gapBow = (v: Values, i: number, j: number, g: number) => { const ty = v[`s${i}a${j}g${g}`], hh = v[`s${i}a${j}h${g}`]; return ty === 1 || ty === 2 ? (ty === 1 ? 1 : -1) * (has0(hh) ? hh! : 0) : 0; };
+// a GAP between two points (or a point and a corner) is Straight or a Curve (s{i}a{j}g{gap} = 1). A curve has one top
+// (or bottom): s{i}a{j}h{gap} = its height above the straight line between the two points (2 = a hill, -2 = a valley) and
+// s{i}a{j}e{gap} = its place, cm from the gap's start. At that top the curve is level (like a line touching a circle);
+// from there it bends smoothly down to both points.
+const gapType = (v: Values, i: number, j: number, g: number) => (v[`s${i}a${j}g${g}`] === 1 ? 1 : 0);
+const num0 = (x?: number) => typeof x === 'number' && isFinite(x);
+const gapTop = (v: Values, i: number, j: number, g: number, a: number, b: number) => { const ee = v[`s${i}a${j}e${g}`]; return a + (num0(ee) ? Math.min(b - a, Math.max(0, ee!)) : (b - a) / 2); };   // cm from the side's start
+function gapCurve(y0: number, y1: number, s: number, p: number, h: number) {   // s, p: 0..1 along the gap
+  const yc = y0 + (y1 - y0) * p + h;
+  if (s <= p) { const u = s / (p || 1e-9); return y0 + (yc - y0) * (1 - (1 - u) ** 2); }
+  const u = (s - p) / (1 - p || 1e-9); return yc + (y1 - yc) * u ** 2;
+}
 function ctrlPts(f: Floor, v: Values, i: number, mids = true): { pts: P[]; d: number[] } | null {
   const pts: P[] = [], d: number[] = [];
   const n = f.keys.length;
@@ -123,12 +136,14 @@ function ctrlPts(f: Floor, v: Values, i: number, mids = true): { pts: P[]; d: nu
     const inside = sp.at.map((x, k) => [Math.min(0.999, x / len), sp.d[k]] as const).filter(([x]) => x > 0);
     const curvy = Array.from({ length: inside.length + 1 }, (_, g) => gapType(v, i, j, g)).some((ty) => ty !== 0);
     if (!inside.length && !curvy) continue;
-    if (curvy) {   // straight gaps stay straight; calm / hill / valley gaps follow the calm curve (+ the bow)
+    if (curvy) {   // straight gaps stay straight; a curve gap follows its own round curve through its top
       const T = [0, ...inside.map(([x]) => x), 1], Y = [pa, ...inside.map(([, y]) => y), pb], smp: [number, number][] = inside.map(([x, y]) => [x, y]);   // the points themselves exactly
-      for (let q = 1; q < 64; q++) { const x = q / 64; let g = 0; while (g < T.length - 2 && x > T[g + 1]) g++;
-        const sg = (x - T[g]) / (T[g + 1] - T[g] || 1e-9), ty = gapType(v, i, j, g);
-        const base = ty === 0 ? Y[g] + (Y[g + 1] - Y[g]) * sg : curveAt(T, Y, x);
-        smp.push([x, Math.max(0, base + gapBow(v, i, j, g) * Math.sin(Math.PI * sg))]); }
+      for (let q = 1; q < 96; q++) { const x = q / 96; let g = 0; while (g < T.length - 2 && x > T[g + 1]) g++;
+        const gl = T[g + 1] - T[g] || 1e-9, sg = (x - T[g]) / gl;
+        let y = Y[g] + (Y[g + 1] - Y[g]) * sg;
+        if (gapType(v, i, j, g)) { const hh = v[`s${i}a${j}h${g}`], ee = v[`s${i}a${j}e${g}`], p0 = num0(ee) ? Math.min(0.98, Math.max(0.02, ee! / (gl * len))) : 0.5;
+          y = gapCurve(Y[g], Y[g + 1], sg, p0, num0(hh) ? hh! : 0); }
+        smp.push([x, Math.max(0, y)]); }
       smp.sort((A, B) => A[0] - B[0]).forEach(([x, y]) => { pts.push(at(x)); d.push(y); });   // in order along the side
     } else inside.forEach(([x, y]) => { pts.push(at(x)); d.push(y); });
   }
@@ -152,7 +167,13 @@ function thicknessFn(f: Floor, v: Values, L: Layer): ((q: P) => number) | null {
   return interp(cp);
 }
 function interp(cp: { pts: P[]; d: number[] }): (q: P) => number {
-  const m = cp.pts.length, cx = cp.pts.reduce((a, q) => a + q[0], 0) / m, cy = cp.pts.reduce((a, q) => a + q[1], 0) / m, cd = cp.d.reduce((a, x) => a + x, 0) / m;
+  // the middle: the shape's own centre (area), and the average depth all along the edge (so many points on one curved
+  // side do not pull the middle towards that side)
+  const m = cp.pts.length; let A2 = 0, cx = 0, cy = 0, per = 0, cd = 0;
+  for (let j = 0; j < m; j++) { const a = cp.pts[j], b = cp.pts[(j + 1) % m], cr = a[0] * b[1] - b[0] * a[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    A2 += cr; cx += (a[0] + b[0]) * cr; cy += (a[1] + b[1]) * cr; per += l; cd += ((cp.d[j] + cp.d[(j + 1) % m]) / 2) * l; }
+  if (Math.abs(A2) > 1e-9) { cx /= 3 * A2; cy /= 3 * A2; } else { cx = cp.pts.reduce((a, q) => a + q[0], 0) / m; cy = cp.pts.reduce((a, q) => a + q[1], 0) / m; }
+  cd = per ? cd / per : cp.d.reduce((a, x) => a + x, 0) / m;
   return (q) => {
     let best = cd, bestErr = Infinity;
     for (let j = 0; j < m; j++) {
@@ -257,6 +278,12 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
       if (sp.at.length && sp.at[sp.at.length - 1] >= len - 0.05) {
         S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${L.i}a${j}o\\d+$`).test(k2));
         S.error = `Layer ${L.i + 1}: the points on the ${f.walls[j].toLowerCase()} add up to ${num(show('len', sp.at[sp.at.length - 1], u))} ${UNITS.len[u]}, but that side is only ${num(show('len', len, u))} ${UNITS.len[u]} long. A point cannot sit outside the tank.`;
+        return S; }
+      const cuts = [0, ...sp.at, len];   // the top of a curve must sit between its two points
+      for (let g = 0; g < cuts.length - 1; g++) { const ee = v[`s${L.i}a${j}e${g}`]; if (!gapType(v, L.i, j, g) || !num0(ee)) continue;
+        const gl = cuts[g + 1] - cuts[g]; if (ee! > 0 && ee! < gl) continue;
+        S.bad = [`s${L.i}a${j}e${g}`];
+        S.error = `Layer ${L.i + 1}: the top of a curve on the ${f.walls[j].toLowerCase()} must sit between its two points: more than 0 and less than ${num(show('len', gl, u))} ${UNITS.len[u]}. A hill cannot float next to the gap.`;
         return S; } } }
   // the grid: about 40 000 small squares over the floor inside the glass
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
@@ -339,7 +366,11 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
       const sp = sidePts(v, L.i, j); if (!sp.at.length && !gapType(v, L.i, j, 0)) return;
       const cuts = [0, ...sp.at, len];
       cuts.slice(1).forEach((x, g) => { const m = (cuts[g] + x) / 2 / len, gp: P = [A[0] + (B[0] - A[0]) * m + nx * 26, A[1] + (B[1] - A[1]) * m + ny * 26], ty = gapType(v, L.i, j, g);   // the gaps: the outer row
-        labs += `<text x="${gp[0].toFixed(1)}" y="${gp[1].toFixed(1)}" class="ss-gap" text-anchor="middle" dominant-baseline="central">${num(show('len', x - cuts[g], u))} ${UNITS.len[u]} ${ty === 1 ? '∩' : ty === 2 ? '∪' : ty === 3 ? '~' : '–'}</text>`; });
+        labs += `<text x="${gp[0].toFixed(1)}" y="${gp[1].toFixed(1)}" class="ss-gap" text-anchor="middle" dominant-baseline="central">${num(show('len', x - cuts[g], u))} ${UNITS.len[u]} ${!ty ? '–' : (v[`s${L.i}a${j}h${g}`] ?? 0) > 0 ? '∩' : (v[`s${L.i}a${j}h${g}`] ?? 0) < 0 ? '∪' : '~'}</text>`; });
+      cuts.slice(1).forEach((c2, g) => { if (!gapType(v, L.i, j, g)) return;   // the top of a curve (dashed dot): drag along the side
+        const m = gapTop(v, L.i, j, g, cuts[g], c2) / len, gp2: P = [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], hh = v[`s${L.i}a${j}h${g}`] ?? 0;
+        pts += `<g class="ss-gapdot"><circle cx="${gp2[0].toFixed(1)}" cy="${gp2[1].toFixed(1)}" r="4" class="ss-handle"/></g>`;
+        if (edit) pts += `<circle cx="${gp2[0].toFixed(1)}" cy="${gp2[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tgap="${j}:${g}"><title>The top of the curve (${hh > 0 ? 'hill' : hh < 0 ? 'valley' : 'level'} ${num(show('len', hh, u))} ${UNITS.len[u]}): drag along the side</title></circle>`; });
       sp.at.forEach((x, k2) => { const m = Math.min(0.999, x / len), pp: P = [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m];
         pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="4" class="ss-handle" style="--lc:${TYPES[L.type].colour}"/><line x1="${(pp[0] - nx * 5).toFixed(1)}" y1="${(pp[1] - ny * 5).toFixed(1)}" x2="${(pp[0] + nx * 5).toFixed(1)}" y2="${(pp[1] + ny * 5).toFixed(1)}" class="ss-tick"/>`;
         if (edit) pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tpt="${j}:${k2}"><title>${esc(f.walls[j])} point ${k2 + 1} (${num(show('len', sp.d[k2], u))} ${UNITS.len[u]} deep): drag along the side, double-tap to remove</title></circle>`;
@@ -349,7 +380,7 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
     out += pts + labs;
   }
   // the LAYER TABS (like the side view): click a number to show that layer; the lock beside it locks sideways movement
-  if (S.layers.length > 1) S.layers.forEach((Ly, kk) => {
+  S.layers.forEach((Ly, kk) => {
     const y = Hh - 28 - kk * 24, tx = W - 44, on = kk === sel, lk = Ly.lockH, all = Ly.lock, col = TYPES[Ly.type].colour;
     out += `<g class="ss-tab ss-ttab${on ? '' : ' ss-ttab-off'}" data-tsel="${kk}" style="--lc:${col};--li:${inkOn(col)}" role="button" tabindex="0" aria-pressed="${on}" aria-label="Show layer ${kk + 1} from above"><title>Layer ${kk + 1}${on ? ' (shown)' : ': click to show it from above'}</title>`
       + `<rect x="${tx - 11}" y="${y - 9}" width="22" height="18" rx="9" data-tsel="${kk}"/><text x="${tx}" y="${y}" text-anchor="middle" dominant-baseline="central" data-tsel="${kk}">${kk + 1}</text></g>`;
@@ -363,7 +394,7 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
 // each layer further back (pale). The scale is the same from every side, so the tank never changes size while turning.
 // HANDLES (round dots) show exactly what can be dragged: a slope's back and front, each corner of an own shape,
 // the centre / wall of a cylinder; dragging the layer's top line itself moves the whole layer.
-type Handle = { layer: number; keys: string[]; label: string; x: number; y: number; pt?: { i: number; j: number; k: number }; gap?: { i: number; j: number; g: number }; inv?: boolean };   // pt: a point along a side (can slide)
+type Handle = { layer: number; keys: string[]; label: string; x: number; y: number; pt?: { i: number; j: number; k: number }; gap?: { i: number; j: number; g: number } };   // pt: a point along a side (can slide)
 type Edge = { layer: number; keys: string[]; label: string; a: number; b: number; side?: { i: number; j: number } };   // between two handles
 type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number; ax: P; uOf: (sx: number) => number };
 function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
@@ -477,12 +508,12 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
             const key = `s${i}a${j}n${kq}`, h = !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [key], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()} point ${kq + 1}`);
             if (h >= 0) handles[h].pt = { i, j, k: kq };
             ring.push({ h, key, name: `${f.walls[j].toLowerCase()} point ${kq + 1}`, q: mq, j }); });
-          { const cuts = [0, ...sp.at, len];   // the middle dot of a hill / valley: drag to make it higher / deeper
-            cuts.slice(1).forEach((c2, g) => { const ty = v[`s${i}a${j}g${g}`]; if (ty !== 1 && ty !== 2) return;
-              const x = (cuts[g] + c2) / 2 / len, gq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
+          { const cuts = [0, ...sp.at, len];   // the TOP of a curve (dashed dot): up = higher hill, down = deeper valley
+            cuts.slice(1).forEach((c2, g) => { if (!gapType(v, i, j, g)) return;
+              const x = gapTop(v, i, j, g, cuts[g], c2) / len, gq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
               if (!(wallSeen[j] || peeks(gq))) return;
-              const h2 = at(gq, kk, [`s${i}a${j}h${g}`], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()}, ${ty === 1 ? 'hill' : 'valley'} ${g + 1} (double-tap: ${ty === 1 ? 'valley' : 'calm'})`);
-              if (h2 >= 0) { handles[h2].gap = { i, j, g }; handles[h2].inv = ty === 2; } }); } }
+              const h2 = at(gq, kk, [`s${i}a${j}h${g}`], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()}, the top of curve ${g + 1} (up = hill, down = valley)`);
+              if (h2 >= 0) handles[h2].gap = { i, j, g }; }); } }
       });
       ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
         // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
@@ -544,7 +575,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
         const rows = Array.from({ length: n }, (_, k) => `<div class="ss-prow"><span class="ss-pn">${k + 1}.</span>${field(`s${i}a${j}n${k}`, 'Depth')}${field(`s${i}a${j}o${k}`, k === 0 ? `From ${from}` : `From point ${k}`)}<button type="button" class="sz-ic sz-x" data-pdel="${i}:${j}:${k}" aria-label="Remove ${wall.toLowerCase()} point ${k + 1}" ${L.lockV ? 'disabled' : ''}>×</button></div>`).join('');
         const full = n >= mx, ends = [from, ...Array.from({ length: n }, (_, k) => `point ${k + 1}`), f.names[(j + 1) % f.keys.length].toLowerCase()];
         const gaps = `<div class="ss-gaps"><p class="ss-gaptitle">${n ? 'Between the points' : 'Along the side'}</p>${ends.slice(1).map((e2, g) => { const ty = gapType(v, i, j, g);
-          return `<div class="ss-grow"><span class="ss-gname">${esc(ends[g])} → ${esc(e2)}</span><span class="ss-seg" role="group" aria-label="Shape between ${esc(ends[g])} and ${esc(e2)}">${GAPS.map((nm, q) => `<button type="button" class="sz-mini" data-gap="${i}:${j}:${g}:${GAPKEY[q]}" aria-pressed="${ty === GAPKEY[q]}" ${L.lockV ? 'disabled' : ''}>${nm}</button>`).join('')}</span>${ty === 1 || ty === 2 ? field(`s${i}a${j}h${g}`, ty === 1 ? 'Height' : 'Depth') : '<div></div>'}</div>`; }).join('')}</div>`;
+          return `<div class="ss-grow${ty ? ' ss-grow-c' : ''}"><span class="ss-gname">${esc(ends[g])} → ${esc(e2)}</span><button type="button" class="ss-smooth ss-sc" role="switch" aria-checked="${!!ty}" data-gap="${i}:${j}:${g}" ${L.lockV ? 'disabled' : ''} aria-label="Curve between ${esc(ends[g])} and ${esc(e2)}"><span class="ss-sl">Straight</span><span class="ss-sw" aria-hidden="true"></span><span class="ss-sl">Curve</span></button>${ty ? field(`s${i}a${j}h${g}`, 'Height') + field(`s${i}a${j}e${g}`, `From ${ends[g]}`) : ''}</div>`; }).join('')}<p class="ss-gaphelp">Height: 2 = a 2 ${lenU} hill, −2 = a 2 ${lenU} valley (from the straight line between the two points).</p></div>`;
         return `<div class="ss-sgrp"><div class="ss-sghead"><b>${esc(wall)}</b><small>${num(show('len', len, u))} ${lenU}</small>
 </div>
           ${rows}${gaps}<button type="button" class="sz-mini ss-padd" data-padd="${i}:${j}" ${full || L.lockH ? 'disabled' : ''}>+ Add a ${esc(wall.toLowerCase())} point</button>${full ? `<small class="ss-full">A ${num(show('len', len, u))} ${lenU} side can have up to ${mx} point${mx === 1 ? '' : 's'} (1 for every ${u === 'i' ? '2 in' : '5 cm'}).</small>` : ''}</div>`;
@@ -607,9 +638,9 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((c) => c.addEventListener('pointerdown', () => { anchor = `[data-sel="${c.dataset.sel}"]`; }, true));
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((c) => c.addEventListener('focusin', () => { anchor = `[data-sel="${c.dataset.sel}"]`; }, true));
   box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => inp.addEventListener('input', () => {
-    const kind = inp.dataset.kind as Kind, nn = parseNum(inp.value), bad = inp.value.trim() !== '' && (nn == null || nn < 0);
+    const kind = inp.dataset.kind as Kind, nn = parseNum(inp.value.replace(/[−–]/g, '-')), signed = /a\d+h\d+$/.test(inp.dataset.k!), bad = inp.value.trim() !== '' && (nn == null || (nn < 0 && !signed));
     inp.toggleAttribute('aria-invalid', bad);
-    v[inp.dataset.k!] = nn == null || nn < 0 ? undefined : kind === 'num' ? nn : st.unit === 'i' ? UNITS[kind].from(nn) : nn;
+    v[inp.dataset.k!] = nn == null || (nn < 0 && !signed) ? undefined : kind === 'num' ? nn : st.unit === 'i' ? UNITS[kind].from(nn) : nn;
     save(st); update(); onChange();
   }));
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((s) => s.addEventListener('focusin', () => { const i = +s.dataset.sel!; if (SEL !== i) { SEL = i; update(); } }));
@@ -633,9 +664,10 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const delPoint = (i: number, j: number, k: number) => { const sp = sidePts(v, i, j); sp.at.splice(k, 1); sp.d.splice(k, 1); setSide(v, i, j, sp.at, sp.d); };
   box.querySelectorAll<HTMLButtonElement>('[data-padd]').forEach((b) => b.addEventListener('click', () => { const [i, j] = b.dataset.padd!.split(':').map(Number); SEL = i; if (addPoint(i, j)) rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-pdel]').forEach((b) => b.addEventListener('click', () => { const [i, j, k] = b.dataset.pdel!.split(':').map(Number); SEL = i; delPoint(i, j, k); rebuild(); }));
-  box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g, q] = b.dataset.gap!.split(':').map(Number);
-    if (q) v[`s${i}a${j}g${g}`] = q; else delete v[`s${i}a${j}g${g}`];
-    if (q === 1 || q === 2) { if (!has0(v[`s${i}a${j}h${g}`])) v[`s${i}a${j}h${g}`] = 2; } else delete v[`s${i}a${j}h${g}`]; SEL = i; rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g] = b.dataset.gap!.split(':').map(Number);
+    if (v[`s${i}a${j}g${g}`] === 1) { delete v[`s${i}a${j}g${g}`]; delete v[`s${i}a${j}h${g}`]; delete v[`s${i}a${j}e${g}`]; }
+    else if (f) { const sp = sidePts(v, i, j), cuts = [0, ...sp.at, sideLen(f, j)]; v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = 2; v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; }   // a 2 cm hill, its top in the middle
+    SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.smooth!; if (v[`s${i}g`] === 1) delete v[`s${i}g`]; else v[`s${i}g`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-llock]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.llock!; if (v[`s${i}x`] === 1) delete v[`s${i}x`]; else v[`s${i}x`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldel]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldel!; KEYS(i).forEach((k) => delete v[k]); for (let k = i + 1; k < n; k++) moveLayer(k, k - 1); v.sN = n - 1; SEL = 0; rebuild(); }));
@@ -645,16 +677,19 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   // both its corners; the COLOURED LAYER = the whole layer. Nothing can be dragged above the top edge of the tank.
   // the TOP VIEW: drag a point along its side; double-tap a side = a new point, a point = remove it
   const topBox = box.querySelector<HTMLElement>('[data-top]'), thint = box.querySelector<HTMLElement>('[data-thint]');
-  const tIdle = 'Drag a point along its side. Double-tap a side to add a point, a point to remove it.';
+  const tIdle = 'Drag a point (or the dashed top of a curve) along its side. Double-tap a side to add a point, a point to remove it.';
   if (topBox && f) {
     if (thint) thint.textContent = tIdle;
     let tl: { j: number; k: number; at: number[]; x0: number; y0: number; len: number } | null = null, tT = 0, tX = 0, tY = 0;
+    let tg2: { j: number; g: number; a: number; b: number; e0: number; x0: number; y0: number; len: number } | null = null;
     const svgXY = (e: PointerEvent): P => { const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width; return [(e.clientX - r.left) * sc, (e.clientY - r.top) * sc]; };
     topBox.addEventListener('pointerdown', (e) => {
       const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
       if (ts !== null) { e.preventDefault(); SEL = +ts; update(); return; }
       if (hl !== null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); return; }
-      const pt = tg.getAttribute('data-tpt'), ed = tg.getAttribute('data-tedge'), Ly = layersOf(v)[SEL];
+      const pt = tg.getAttribute('data-tpt'), ed = tg.getAttribute('data-tedge'), tgp = tg.getAttribute('data-tgap'), Ly = layersOf(v)[SEL];
+      if (tgp !== null && Ly) { e.preventDefault(); const [j, g] = tgp.split(':').map(Number), cuts = [0, ...sidePts(v, Ly.i, j).at, sideLen(f, j)];
+        tg2 = { j, g, a: cuts[g], b: cuts[g + 1], e0: gapTop(v, Ly.i, j, g, cuts[g], cuts[g + 1]) - cuts[g], x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
       if ((pt === null && ed === null) || !TOPMAP || !Ly) return;
       const now = performance.now(), dbl = now - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl ? 0 : now; tX = e.clientX; tY = e.clientY;
       e.preventDefault();
@@ -668,6 +703,13 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     topBox.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const tg = e.target as Element, ts = tg.getAttribute?.('data-tsel'), hl = tg.getAttribute?.('data-hlock');
       if (ts != null) { e.preventDefault(); SEL = +ts; update(); } else if (hl != null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); } });
     topBox.addEventListener('pointermove', (e) => {
+      if (tg2 && TOPMAP) { const Ly = layersOf(v)[SEL], j = tg2.j, A = TOPMAP.T(f.keys[j]), B = TOPMAP.T(f.keys[(j + 1) % f.keys.length]);
+        const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width, ex = B[0] - A[0], ey = B[1] - A[1];
+        const along = (((e.clientX - tg2.x0) * sc * ex + (e.clientY - tg2.y0) * sc * ey) / (ex * ex + ey * ey || 1)) * tg2.len;
+        const ee = Math.min(tg2.b - tg2.a - 0.5, Math.max(0.5, tg2.e0 + along)); v[`s${Ly.i}a${j}e${tg2.g}`] = Math.round(ee * 10) / 10;
+        if (thint) thint.textContent = `Moving the top of the curve: ${num(show('len', ee, st.unit))} | ${num(show('len', tg2.b - tg2.a - ee, st.unit))} ${UNITS.len[st.unit]}`;
+        const inp = box.querySelector<HTMLInputElement>(`[data-k="s${Ly.i}a${j}e${tg2.g}"]`); if (inp) inp.value = num(show('len', ee, st.unit));
+        update(); return; }
       if (!tl || !TOPMAP) return; const Ly = layersOf(v)[SEL], j = tl.j, A = TOPMAP.T(f.keys[j]), B = TOPMAP.T(f.keys[(j + 1) % f.keys.length]);
       const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width, ex = B[0] - A[0], ey = B[1] - A[1];
       const along = (((e.clientX - tl.x0) * sc * ex + (e.clientY - tl.y0) * sc * ey) / (ex * ex + ey * ey || 1)) * tl.len;
@@ -678,15 +720,15 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if (k2.startsWith(`s${Ly.i}a${j}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
-    const tEnd = () => { if (tl) { save(st); onChange(); } tl = null; if (thint) thint.textContent = tIdle; };
+    const tEnd = () => { if (tl || tg2) { save(st); onChange(); } tl = null; tg2 = null; if (thint) thint.textContent = tIdle; };
     topBox.addEventListener('pointerup', tEnd); topBox.addEventListener('pointercancel', tEnd);
   }
   const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');
   if (sideBox) {
     let mode: 'turn' | 'move' | null = null, x0 = 0, y0 = 0, v0 = 0, keys: string[] = [], start: Values = {}, what = '', room = Infinity, fl: Floor | null = null;
-    let slide: { i: number; j: number; k: number; at: number[]; uA: number; uB: number; len: number } | null = null, lastT = 0, lastX = 0, lastY = 0, inv = new Set<string>();   // inv: a valley gets deeper when you drag down
+    let slide: { i: number; j: number; k: number; at: number[]; uA: number; uB: number; len: number } | null = null, lastT = 0, lastX = 0, lastY = 0;
     const say = (t: string) => { if (hint) hint.textContent = t; };
-    const idle = 'Drag a dot to change that depth (a point along a side also slides sideways), an edge to move that edge, or a layer (or its number tab) to move the whole layer. Double-tap an edge to add a point, a point to remove it.';
+    const idle = 'Drag a dot up or down to change that depth (a dashed dot: up = hill, down = valley), an edge to move that edge, or a layer (or its number tab) to move the whole layer. Double-tap an edge to add a point, a point to remove it.';
     const whole = (d: number) => { const Ly = layersOf(v)[d], i = Ly.i; return Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|p\\d+|a\\d+n\\d+)$`).test(k2) && has0(v[k2])); };
     say(idle);
     sideBox.addEventListener('pointerover', (e) => { if (mode || !side) return; const t = e.target as Element, h = t.getAttribute('data-handle'), ed = t.getAttribute('data-edge'), d = t.getAttribute('data-drag');
@@ -702,17 +744,13 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       if (dbl && f) {
         const H2 = h !== null ? side.handles[+h] : null, E2 = ed !== null ? side.edges[+ed] : null;
         if (H2?.pt) { e.preventDefault(); delPoint(H2.pt.i, H2.pt.j, H2.pt.k); SEL = H2.pt.i; anchor = '[data-side]'; rebuild(); return; }
-        if (H2?.gap) { e.preventDefault(); const { i, j, g } = H2.gap, ty = v[`s${i}a${j}g${g}`]; if (ty === 1) v[`s${i}a${j}g${g}`] = 2; else { v[`s${i}a${j}g${g}`] = 3; delete v[`s${i}a${j}h${g}`]; } SEL = i; anchor = '[data-side]'; rebuild(); return; }
         if (E2?.side) { const { i, j } = E2.side, A = f.keys[j], B = f.keys[(j + 1) % f.keys.length], uA = A[0] * side.ax[0] + A[1] * side.ax[1], uB = B[0] * side.ax[0] + B[1] * side.ax[1];
           const svg = sideBox.querySelector('svg')!, r = svg.getBoundingClientRect(), uu = side.uOf((e.clientX - r.left) / (r.width / W));
           if (Math.abs(uB - uA) > 1e-6) { e.preventDefault(); const len = sideLen(f, j), tt = Math.min(1, Math.max(0, (uu - uA) / (uB - uA)));
             if (addPoint(i, j, tt * len)) { SEL = i; anchor = '[data-side]'; rebuild(); } else say(`No room for another point there (a ${num(show('len', len, st.unit))} ${UNITS.len[st.unit]} side can have up to ${maxPts(len)}).`); return; } }
       }
       x0 = e.clientX; y0 = e.clientY; v0 = VIEW; sideBox.setPointerCapture(e.pointerId); start = { ...v }; slide = null;
-      inv = new Set(h !== null && side.handles[+h].inv ? side.handles[+h].keys : []);
-      if (h !== null) { keys = side.handles[+h].keys; what = side.handles[+h].label; mode = 'move';
-        const pt = side.handles[+h].pt; if (pt && f && !layersOf(v)[pt.i].lockH) { const A = f.keys[pt.j], B = f.keys[(pt.j + 1) % f.keys.length];
-          slide = { ...pt, at: sidePts(v, pt.i, pt.j).at, uA: A[0] * side.ax[0] + A[1] * side.ax[1], uB: B[0] * side.ax[0] + B[1] * side.ax[1], len: sideLen(f, pt.j) }; } }
+      if (h !== null) { keys = side.handles[+h].keys; what = side.handles[+h].label; mode = 'move'; }   // points move only up and down here; sideways is the top view's job
       else if (ed !== null) { keys = side.edges[+ed].keys; what = side.edges[+ed].label; mode = 'move'; }
       else if (d !== null) { keys = whole(+d); what = `Layer ${+d + 1}, the whole layer`; mode = 'move'; }
       else mode = 'turn';
@@ -727,7 +765,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       const svg = sideBox.querySelector('svg')!, px = svg.getBoundingClientRect().width / W;
       const dz = -(e.clientY - y0) / px / (side?.scale || 1);
       // the real limit: only stop when the substrate itself would reach the top edge (not earlier because another part is high)
-      const put = (d: number) => keys.forEach((k2) => { if (has0(start[k2])) v[k2] = Math.max(0, Math.floor((start[k2]! + (inv.has(k2) ? -d : d)) * 10) / 10); });
+      const put = (d: number) => keys.forEach((k2) => { if (/a\d+h\d+$/.test(k2)) { v[k2] = Math.round(((start[k2] ?? 0) + d) * 10) / 10; return; }   // a curve's height: + hill, - valley
+        if (has0(start[k2])) v[k2] = Math.max(0, Math.floor((start[k2]! + d) * 10) / 10); });
       put(dz); let atTop = false;
       if (dz > 0 && fl && topOf(v, fl) > room + 1e-6) {
         let lo = 0, hi = dz; for (let it = 0; it < 14; it++) { const mid = (lo + hi) / 2; put(mid); if (topOf(v, fl) > room + 1e-6) hi = mid; else lo = mid; }
