@@ -389,9 +389,14 @@ html.ps-open { overflow: hidden; }
 .lab svg .ss-tab:hover rect { stroke: var(--ink); stroke-width: 2.5; }
 .lab svg .ss-tab-locked rect { stroke: var(--line); cursor: default; opacity: .75; }
 .lab svg .ss-tab-locked text { cursor: default; }
-.lab svg .ss-tablock { fill: none; stroke: var(--li, #fff); stroke-width: 1.4; stroke-linejoin: round; }
 .lab .ss-lock svg { width: .95rem; height: .95rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; vertical-align: middle; }
 .lab .ss-lock[aria-pressed="true"] { background: var(--water); color: #fff; border-color: var(--water); }
 .lab .ss-locked input[readonly] { background: color-mix(in srgb, var(--line) 25%, var(--surface)); color: var(--muted, inherit); cursor: not-allowed; }
 .lab .ss-locknote { margin: .4rem 0 0; font-size: .85rem; font-style: italic; color: var(--water); }
 .lab svg .ss-lead { fill: none; stroke: var(--ink); stroke-width: 1; opacity: .6; }
+.lab svg .ss-tlock { cursor: pointer; }
+.lab svg .ss-tlock-hit { fill: transparent; }
+.lab svg .ss-tlock-body, .lab svg .ss-tlock-arc { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.lab svg .ss-tlock:hover .ss-tlock-body, .lab svg .ss-tlock:hover .ss-tlock-arc, .lab svg .ss-tlock:focus-visible .ss-tlock-body { stroke: var(--water); }
+.lab svg .ss-tlock-on .ss-tlock-body { fill: var(--water); stroke: var(--water); }
+.lab svg .ss-tlock-on .ss-tlock-arc { stroke: var(--water); }

@@ -206,7 +206,7 @@ type Handle = { layer: number; keys: string[]; label: string; x: number; y: numb
 type Edge = { layer: number; keys: string[]; label: string; a: number; b: number };   // between two handles
 type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number };
 function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
-  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 90, padTop = 30, padBot = 44;
+  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 96, padTop = 30, padBot = 44;
   const a = (view * Math.PI) / 180, ax: P = [Math.cos(a), -Math.sin(a)];   // the screen's "right" on the floor
   const pu = f.outer.map((q) => q[0] * ax[0] + q[1] * ax[1]), uMin = Math.min(...pu), uMax = Math.max(...pu);
   // the widest the tank can look from any side (its longest diagonal) sets the scale once
@@ -318,14 +318,19 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   S.layers.forEach((Ly, kk) => { if (!done[kk]) return; const t = near[kk], below = kk ? near[kk - 1] : t.map(() => gB); let sum = 0, c = 0;
     t.forEach((z, b) => { if (z < 0) return; sum += (z + (below[b] < 0 ? gB : below[b])) / 2; c++; }); if (c) tabs.push({ kk, y: Y(sum / c) }); });
   for (let j = 1; j < tabs.length; j++) if (tabs[j - 1].y - tabs[j].y < 21) tabs[j].y = tabs[j - 1].y - 21;   // never on top of each other
-  const tx = right + 66;   // clear of the thickness labels
+  const tx = right + 62;   // clear of the thickness labels
   tabs.forEach(({ kk, y }) => { const Ly = S.layers[kk], lk = Ly.lock;
     out += `<line x1="${right + 48}" y1="${y.toFixed(1)}" x2="${tx - 11}" y2="${y.toFixed(1)}" class="ss-tabline"/>`;
     out += `<g class="ss-tab${lk ? ' ss-tab-locked' : ''}" ${lk ? '' : `data-drag="${kk}" `}style="--lc:${TYPES[Ly.type].colour};--li:${inkOn(TYPES[Ly.type].colour)}"><title>${lk ? `Layer ${kk + 1} is locked` : `Layer ${kk + 1}: drag up or down to move the whole layer`}</title>`
-      + `<rect x="${tx - 11}" y="${(y - 9).toFixed(1)}" width="${lk ? 34 : 22}" height="18" rx="9" ${lk ? '' : `data-drag="${kk}"`}/>`
+      + `<rect x="${tx - 11}" y="${(y - 9).toFixed(1)}" width="22" height="18" rx="9" ${lk ? '' : `data-drag="${kk}"`}/>`
       + `<text x="${tx}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" ${lk ? '' : `data-drag="${kk}"`}>${kk + 1}</text>`
-      + (lk ? `<path d="M${tx + 9} ${(y - 1).toFixed(1)}h8v6h-8zM${tx + 10.5} ${(y - 1).toFixed(1)}v-2.2a2.5 2.5 0 0 1 5 0v2.2" class="ss-tablock"/>` : '')
-      + `</g>`; });
+      + `</g>`;
+    // the lock beside the tab: click to lock / unlock this layer (the same as the button on the layer card)
+    const lx = tx + 15, ly = y;
+    out += `<g class="ss-tlock${lk ? ' ss-tlock-on' : ''}" data-tlock="${Ly.i}" role="button" tabindex="0" aria-label="${lk ? 'Unlock' : 'Lock'} layer ${kk + 1}"><title>Layer ${kk + 1}: click to ${lk ? 'unlock' : 'lock (keeps its shape)'}</title>`
+      + `<rect x="${lx - 1}" y="${(ly - 9).toFixed(1)}" width="14" height="18" class="ss-tlock-hit" data-tlock="${Ly.i}"/>`
+      + `<path d="M${lx + 1.5} ${(ly - 1).toFixed(1)}h9v7h-9z" class="ss-tlock-body" data-tlock="${Ly.i}"/>`
+      + `<path d="M${lx + 3.5} ${(ly - 1).toFixed(1)}v-2.5a2.5 2.5 0 0 1 5 0${lk ? 'v2.5' : 'v-0.5'}" class="ss-tlock-arc" data-tlock="${Ly.i}"/></g>`; });
   edges.forEach((e, ei) => { const A = handles[e.a], B = handles[e.b]; out += `<line x1="${A.x.toFixed(1)}" y1="${A.y.toFixed(1)}" x2="${B.x.toFixed(1)}" y2="${B.y.toFixed(1)}" class="ss-edge" data-edge="${ei}"><title>${esc(e.label)}: drag up or down</title></line>`; });
   handles.forEach((h, hi) => { out += `<circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="6" class="ss-handle" data-handle="${hi}" style="--lc:${TYPES[S.layers[h.layer].type].colour}"><title>${esc(h.label)}: drag up or down</title></circle>`; });
   return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side, ${viewName(view)}" class="ss-side">${out}</svg>`, scale: k, handles, edges, maxTop, limit: H };
@@ -432,9 +437,12 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const whole = (d: number) => { const Ly = layersOf(v)[d], i = Ly.i; return Object.keys(v).filter((k2) => new RegExp(`^s${i}([dfbcw]|[pm]\\d+)$`).test(k2) && has0(v[k2])); };
     say(idle);
     sideBox.addEventListener('pointerover', (e) => { if (mode || !side) return; const t = e.target as Element, h = t.getAttribute('data-handle'), ed = t.getAttribute('data-edge'), d = t.getAttribute('data-drag');
-      if (h !== null) say(`${side.handles[+h].label}: drag up or down.`); else if (ed !== null) say(`${side.edges[+ed].label}: drag up or down.`); else if (d !== null) say(`Layer ${+d + 1}: drag up or down to move the whole layer.`); else say(idle); });
+      if (h !== null) say(`${side.handles[+h].label}: drag up or down.`); else if (ed !== null) say(`${side.edges[+ed].label}: drag up or down.`); else if (d !== null) say(`Layer ${+d + 1}: drag up or down to move the whole layer.`); else if (t.getAttribute('data-tlock') !== null) say(t.closest('g')?.querySelector('title')?.textContent + '.'); else say(idle); });
+    const flipLock = (i: number) => { if (v[`s${i}x`] === 1) delete v[`s${i}x`]; else v[`s${i}x`] = 1; SEL = i; anchor = '[data-side]'; rebuild(); };
+    sideBox.addEventListener('keydown', (e) => { const l = (e.target as Element).getAttribute?.('data-tlock'); if (l !== null && l !== undefined && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flipLock(+l); } });
     sideBox.addEventListener('pointerdown', (e) => {
       const tgt = e.target as Element; if (!sideBox.querySelector('svg') || !side) return;
+      const lockOf = tgt.getAttribute('data-tlock'); if (lockOf !== null) { e.preventDefault(); flipLock(+lockOf); return; }
       x0 = e.clientX; y0 = e.clientY; v0 = VIEW; sideBox.setPointerCapture(e.pointerId); start = { ...v };
       const h = tgt.getAttribute('data-handle'), ed = tgt.getAttribute('data-edge'), d = tgt.getAttribute('data-drag');
       if (h !== null) { keys = side.handles[+h].keys; what = side.handles[+h].label; mode = 'move'; }
