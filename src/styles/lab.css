@@ -342,7 +342,15 @@ html.ps-open { overflow: hidden; }
 .lab .ss-layer-card select { width: 100%; font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .lab .ss-surf { display: flex; flex-wrap: wrap; gap: .35rem; }
 .lab .ss-surf .sz-mini[aria-pressed="true"] { background: var(--water); color: var(--surface); }
-.lab .ss-mids summary { cursor: pointer; font-size: .88rem; color: var(--water); margin: .2rem 0 .5rem; }
+.lab .ss-corners { grid-template-columns: repeat(auto-fit, minmax(6.6rem, 1fr)); gap: .6rem; align-items: end; }
+.lab .ss-corners label { font-size: .86rem; }
+.lab .ss-mids { margin-top: .75rem; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--water) 5%, var(--surface)); }
+.lab .ss-mids summary { cursor: pointer; padding: .5rem .75rem; font: 600 .9rem var(--head); color: var(--water); list-style: none; }
+.lab .ss-mids summary::-webkit-details-marker { display: none; }
+.lab .ss-mids summary::before { content: "▸"; display: inline-block; width: 1em; }
+.lab .ss-mids[open] summary::before { transform: rotate(90deg); }
+.lab .ss-mids summary small { font: 400 .82rem var(--body, inherit); color: var(--muted, inherit); }
+.lab .ss-mids > .tl-in { padding: 0 .75rem .75rem; }
 .lab .ss-views { display: flex; gap: .3rem; justify-content: center; margin: 0 0 .3rem; }
 .lab .ss-views .sz-mini { padding: .3rem .6rem; }
 .lab .ss-sidebox { cursor: grab; touch-action: pan-y; user-select: none; }

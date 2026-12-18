@@ -362,10 +362,19 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
     }
     if (Ly.surf === 2) {
       const n = f.keys.length, ring: { h: number; key: string; name: string; q: P }[] = [];
+      // only the dots you can actually see: corners and middle points on a wall that faces you
+      const wallSeen = f.keys.map((q, j) => { const r2 = f.keys[(j + 1) % n], mx = (q[0] + r2[0]) / 2 - ctr[0], my = (q[1] + r2[1]) / 2 - ctr[1];
+        let nx = r2[1] - q[1], ny = -(r2[0] - q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+        return nx * toward[0] + ny * toward[1] > 0.08; });
+      // a point at the back is also seen when it is the top of all layers there and sticks out above the front by more than a dot
+      const last = done.lastIndexOf(true), front = near[0].map((_, b) => Math.max(...near.map((a) => a[b])));
+      const peeks = (q: P) => { if (zAt(q, last) - zAt(q, kk) > 0.05) return false;
+        const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); let fz = -1; for (let d = 0; d <= 4 && fz < 0; d++) fz = Math.max(front[Math.max(0, Math.min(bins, b - d))], front[Math.max(0, Math.min(bins, b + d))]);   // the nearest column that has a front
+        return fz >= 0 && Y(zAt(q, kk)) < Y(fz) - 12; };
       f.keys.forEach((q, j) => {
-        const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97];
-        ring.push({ h: at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi });
-        if (!Ly.smooth && has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
+        const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97], cSeen = wallSeen[j] || wallSeen[(j + n - 1) % n] || peeks(qi);
+        ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi });
+        if (!Ly.smooth && has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
       });
       ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
         // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
@@ -416,7 +425,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     if (L.surf === 0) depth = field(`s${i}d`, L.smooth ? 'Depth at the highest point below' : 'Depth');
     else if (cyl && L.surf === 1) depth = field(`s${i}w`, 'Depth at the wall') + field(`s${i}c`, 'Depth in the centre');
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, 'Depth at the back') + field(`s${i}f`, 'Depth at the front');
-    else if (f) depth = f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('') + (L.smooth ? '' : `<details class="ss-mids"><summary>Depths between two corners (optional)</summary><div class="tl-in">${f.keys.map((_, j) => field(`s${i}m${j}`, `Between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % f.keys.length].toLowerCase()}`, 'len', false)).join('')}</div></details>`);
+    else if (f) { const filled = f.keys.filter((_, j) => has0(v[`s${i}m${j}`])).length;
+      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids"${filled ? ' open' : ''}><summary>Depths between two corners <small>(optional${filled ? `, ${filled} filled in` : ''})</small></summary><div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}m${j}`, `Between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % f.keys.length].toLowerCase()}`, 'len', false)).join('')}</div></details>`); }
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
     return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
@@ -424,7 +434,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lock ? 'disabled' : ''}>${s}</button>`).join('')}</div>
       ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lock ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(straight on top; the bottom follows layer ${i})</small></button>` : ''}
-      <div class="tl-in">${L.lock ? depth.replace(/<input /g, '<input readonly ') : depth}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : ''}</section>`;
+      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${L.lock ? depth.replace(/<input /g, '<input readonly ') : depth}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
     : `<p class="ss-tank-line ss-need">First the tank: fill in its shape and size here (it is shared with Tank size).</p>`;
