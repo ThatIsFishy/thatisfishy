@@ -1,0 +1,239 @@
+// Substrate: the DRAWINGS (seen from above, seen from the side) and what can be grabbed in them.
+import { UNITS, show, num, type Values, type Unit } from '../tools';
+import { type P } from '../tool-size';
+import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts } from './model';
+
+// ---------- drawings ----------
+export let TOPMAP: { T: (q: P) => P; k: number } | null = null;   // the top view's scale (for dragging there; set by topSvg)
+export const W = 360;   // drawing width
+export const inkOn = (hex: string) => { const n = parseInt(hex.slice(1), 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); return l > 150 ? '#2b2420' : '#fff'; };   // dark text on light colours
+export const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+export const OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></svg>';
+export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
+  const f = S.floor!, Hh = 250, pad = 48;   // room around the tank for the measurements
+  const pts = f.outer, xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const room = W - pad - 58;   // the right side keeps a column for the layer tabs
+  const k = Math.min((room - pad) / (maxx - minx || 1), (Hh - 2 * pad) / (maxy - miny || 1));
+  const ox = pad + (room - pad - (maxx - minx) * k) / 2 - minx * k, oy = (Hh - (maxy - miny) * k) / 2 - miny * k;
+  const T = (q: P): P => [ox + q[0] * k, oy + q[1] * k];
+  const path = (q: P[]) => 'M' + q.map((p) => T(p).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
+  const topL = S.layers[Math.min(sel, S.layers.length - 1)] ?? S.layers[S.layers.length - 1];   // the chosen layer (Layer buttons above the drawing)
+  TOPMAP = { T, k };
+  let out = `<path d="${path(f.outer)}" class="sz-outer"/><path d="${path(f.inner)}" fill="${TYPES[topL.type].colour}" opacity=".55" stroke="none"/>`;
+  // where the side view looks from: an eye at the edge
+  const C: P = [(minx + maxx) / 2, (miny + maxy) / 2], c2 = T(C), a = (view * Math.PI) / 180, dx = Math.sin(a), dy = Math.cos(a);
+  let hit = 0;   // how far the wall is from the middle in this direction (screen pixels)
+  const sp = pts.map(T);
+  for (let i = 0; i < sp.length; i++) {
+    const p1 = sp[i], p2 = sp[(i + 1) % sp.length], ex = p2[0] - p1[0], ey = p2[1] - p1[1], den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const tt = ((p1[0] - c2[0]) * ey - (p1[1] - c2[1]) * ex) / den, uu = ((p1[0] - c2[0]) * dy - (p1[1] - c2[1]) * dx) / den;
+    if (tt > 0 && uu >= -1e-9 && uu <= 1 + 1e-9) hit = Math.max(hit, tt);
+  }
+  const eye: P = [c2[0] + dx * (hit + 16), c2[1] + dy * (hit + 16)];
+  out += `<line x1="${eye[0].toFixed(1)}" y1="${eye[1].toFixed(1)}" x2="${(eye[0] - dx * 18).toFixed(1)}" y2="${(eye[1] - dy * 18).toFixed(1)}" class="ss-look" marker-end="url(#ss-arr)"/><circle cx="${eye[0].toFixed(1)}" cy="${eye[1].toFixed(1)}" r="5" class="ss-eye"><title>You look from here</title></circle>`;
+  // "Front" at the front
+  const fr = T([C[0] + f.dir[0] * ((f.hi - f.lo) / 2 - 40 / k), C[1] + f.dir[1] * ((f.hi - f.lo) / 2 - 40 / k)]);   // "Front" just inside the front glass
+  if (f.shape !== 2) out += `<text x="${fr[0]}" y="${fr[1]}" class="ss-front" text-anchor="middle" dominant-baseline="central">Front</text>`;
+  // the chosen layer: depths at its corners; its points along the sides (drag along the side, double-tap = remove),
+  // the gaps between them ("20 | 20"); double-tap a side to add a point there
+  const L = S.layers[sel]; if (L && f.shape !== 2 && L.surf === 2) {
+    const n = f.keys.length, cx = f.keys.reduce((a2, q) => a2 + q[0], 0) / n, cy = f.keys.reduce((a2, q) => a2 + q[1], 0) / n, edit = !L.lockH && !L.smooth;
+    let pts = '', labs = '';
+    f.keys.forEach((q, j) => {
+      const b = f.keys[(j + 1) % n], A = T(q), B = T(b), len = sideLen(f, j) || 1;
+      let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+      const mid = T([(q[0] + b[0]) / 2, (q[1] + b[1]) / 2]); if ((mid[0] - T([cx, cy])[0]) * nx + (mid[1] - T([cx, cy])[1]) * ny < 0) { nx = -nx; ny = -ny; }   // outward
+      if (edit) out += `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" class="ss-tedge" data-tedge="${j}"><title>${esc(f.walls[j])}: double-tap to add a point</title></line>`;
+      const d = v[`s${L.i}p${j}`];
+      pts += `<circle cx="${A[0]}" cy="${A[1]}" r="4" class="ss-pt"/>`;
+      { const C0 = T([cx, cy]), ox2 = A[0] - C0[0], oy2 = A[1] - C0[1], ol = Math.hypot(ox2, oy2) || 1, lx2 = A[0] + (ox2 / ol) * 16, ly2 = A[1] + (oy2 / ol) * 12;   // the corner depth: outside the tank
+        labs += `<text x="${lx2.toFixed(1)}" y="${ly2.toFixed(1)}" class="sz-lab" text-anchor="${ox2 > 1 ? 'start' : ox2 < -1 ? 'end' : 'middle'}" dominant-baseline="central">${has0(d) ? `${num(show('len', d!, u))} ${UNITS.len[u]}` : '?'}</text>`; }
+      if (L.smooth) return;
+      const sp = sidePts(v, L.i, j); if (!sp.at.length && !gapType(v, L.i, j, 0)) return;
+      const cuts = [0, ...sp.at, len];
+      cuts.slice(1).forEach((x, g) => { const m = (cuts[g] + x) / 2 / len, gp: P = [A[0] + (B[0] - A[0]) * m + nx * 26, A[1] + (B[1] - A[1]) * m + ny * 26], ty = gapType(v, L.i, j, g);   // the gaps: the outer row
+        labs += `<text x="${gp[0].toFixed(1)}" y="${gp[1].toFixed(1)}" class="ss-gap" text-anchor="middle" dominant-baseline="central">${num(show('len', x - cuts[g], u))} ${UNITS.len[u]} ${!ty ? '–' : (v[`s${L.i}a${j}h${g}`] ?? 0) > 0 ? '∩' : (v[`s${L.i}a${j}h${g}`] ?? 0) < 0 ? '∪' : '~'}</text>`; });
+      cuts.slice(1).forEach((c2, g) => { if (!gapType(v, L.i, j, g)) return;   // the top of a curve (dashed dot): drag along the side
+        const m = gapTop(v, L.i, j, g, cuts[g], c2) / len, gp2: P = [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], hh = v[`s${L.i}a${j}h${g}`] ?? 0;
+        pts += `<g class="ss-gapdot"><circle cx="${gp2[0].toFixed(1)}" cy="${gp2[1].toFixed(1)}" r="4" class="ss-handle"/></g>`;
+        if (edit) pts += `<circle cx="${gp2[0].toFixed(1)}" cy="${gp2[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tgap="${j}:${g}"><title>The top of the curve (${hh > 0 ? 'hill' : hh < 0 ? 'valley' : 'level'} ${num(show('len', hh, u))} ${UNITS.len[u]}): drag along the side</title></circle>`; });
+      sp.at.forEach((x, k2) => { const m = Math.min(0.999, x / len), pp: P = [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m];
+        pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="4" class="ss-handle" style="--lc:${TYPES[L.type].colour}"/><line x1="${(pp[0] - nx * 5).toFixed(1)}" y1="${(pp[1] - ny * 5).toFixed(1)}" x2="${(pp[0] + nx * 5).toFixed(1)}" y2="${(pp[1] + ny * 5).toFixed(1)}" class="ss-tick"/>`;
+        if (edit) pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tpt="${j}:${k2}"><title>${esc(f.walls[j])} point ${k2 + 1} (${num(show('len', sp.d[k2], u))} ${UNITS.len[u]} deep): drag along the side, double-tap to remove</title></circle>`;
+        labs += `<text x="${(pp[0] + nx * 12).toFixed(1)}" y="${(pp[1] + ny * 12).toFixed(1)}" class="sz-lab ss-pdepth" text-anchor="middle" dominant-baseline="central">${num(show('len', sp.d[k2], u))} ${UNITS.len[u]}</text>`;   // depth: outside
+        labs += `<text x="${(pp[0] - nx * 11).toFixed(1)}" y="${(pp[1] - ny * 11).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${k2 + 1}.</text>`; });   // its number: inside
+    });
+    out += pts + labs;
+  }
+  // the LAYER TABS (like the side view): click a number to show that layer; the lock beside it locks sideways movement
+  S.layers.forEach((Ly, kk) => {
+    const y = Hh - 28 - kk * 24, tx = W - 44, on = kk === sel, lk = Ly.lockH, all = Ly.lock, col = TYPES[Ly.type].colour;
+    out += `<g class="ss-tab ss-ttab${on ? '' : ' ss-ttab-off'}" data-tsel="${kk}" style="--lc:${col};--li:${inkOn(col)}" role="button" tabindex="0" aria-pressed="${on}" aria-label="Show layer ${kk + 1} from above"><title>Layer ${kk + 1}${on ? ' (shown)' : ': click to show it from above'}</title>`
+      + `<rect x="${tx - 11}" y="${y - 9}" width="22" height="18" rx="9" data-tsel="${kk}"/><text x="${tx}" y="${y}" text-anchor="middle" dominant-baseline="central" data-tsel="${kk}">${kk + 1}</text></g>`;
+    const lx = tx + 15;
+    out += `<g class="ss-tlock${lk ? ' ss-tlock-on' : ''}${all ? ' ss-tlock-all' : ''}" data-hlock="${Ly.i}" role="button" tabindex="0" aria-label="${lk ? 'Unlock' : 'Lock'} sideways for layer ${kk + 1}"><title>${all ? `Layer ${kk + 1} is locked on its card (everything)` : `Layer ${kk + 1}: click to ${lk ? 'unlock sideways' : 'lock sideways (the points stay in place)'}`}</title>`
+      + `<rect x="${lx - 1}" y="${y - 9}" width="14" height="18" class="ss-tlock-hit" data-hlock="${Ly.i}"/><path d="M${lx + 1.5} ${y - 1}h9v7h-9z" class="ss-tlock-body" data-hlock="${Ly.i}"/><path d="M${lx + 3.5} ${y - 1}v-2.5a2.5 2.5 0 0 1 5 0${lk ? 'v2.5' : 'v-0.5'}" class="ss-tlock-arc" data-hlock="${Ly.i}"/></g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from above"><defs><marker id="ss-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="ss-arrhead"/></marker></defs>${out}</svg>`;
+}
+// the side view: for each step along the view, what touches the glass on that side (solid) and the highest part of
+// each layer further back (pale). The scale is the same from every side, so the tank never changes size while turning.
+// HANDLES (round dots) show exactly what can be dragged: a slope's back and front, each corner of an own shape,
+// the centre / wall of a cylinder; dragging the layer's top line itself moves the whole layer.
+export type Handle = { layer: number; keys: string[]; label: string; x: number; y: number; pt?: { i: number; j: number; k: number }; gap?: { i: number; j: number; g: number } };   // pt: a point along a side (can slide)
+export type Edge = { layer: number; keys: string[]; label: string; a: number; b: number; side?: { i: number; j: number } };   // between two handles
+export type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number; ax: P; uOf: (sx: number) => number };
+export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
+  const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 96, padTop = 30, padBot = 44;
+  const a = (view * Math.PI) / 180, ax: P = [Math.cos(a), -Math.sin(a)];   // the screen's "right" on the floor
+  const pu = f.outer.map((q) => q[0] * ax[0] + q[1] * ax[1]), uMin = Math.min(...pu), uMax = Math.max(...pu);
+  // the widest the tank can look from any side (its longest diagonal) sets the scale once
+  let span = 0; for (const p of f.outer) for (const q of f.outer) span = Math.max(span, Math.hypot(p[0] - q[0], p[1] - q[1]));
+  const k = Math.min((W - 2 * padX) / (span || 1), (300 - padTop - padBot) / (H || 1));
+  const Hh = Math.round(padTop + H * k + padBot);   // no empty space above a low tank (the same from every side)
+  const X = (uu: number) => W / 2 + (uu - (uMin + uMax) / 2) * k, base = Hh - padBot, Y = (z: number) => base - z * k;
+  const L = (x: number) => `${num(show('len', x, u))} ${UNITS.len[u]}`;
+  const bins = 90, tops = S.layers.map(() => new Array(bins + 1).fill(-1));
+  const near = S.layers.map(() => new Array(bins + 1).fill(-1)), nearD = new Array(bins + 1).fill(-Infinity);
+  const toward: P = [Math.sin(a), Math.cos(a)];   // from the tank towards the viewer
+  // a layer still missing a depth counts as 0 and is not drawn (the finished layers always show)
+  const fns = layerFns(f, v, S.layers), done = fns.map(Boolean);
+  const zAt = (q: P, kk: number) => { let z = gB; for (let j = 0; j <= kk; j++) z += fns[j] ? Math.max(0, fns[j]!(q)) : 0; return z; };
+  let maxTop = gB;
+  const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 160;
+  for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) {
+    if (!inside([x, y], f.inner)) continue;
+    const b = Math.round(((x * ax[0] + y * ax[1] - uMin) / (uMax - uMin || 1)) * bins); let z = gB;
+    const zs = fns.map((fn) => (z += fn ? Math.max(0, fn([x, y])) : 0));
+    if (z > maxTop) maxTop = z;
+    zs.forEach((zz, kk) => { if (done[kk] && zz > tops[kk][b]) tops[kk][b] = zz; });
+    const dd = x * toward[0] + y * toward[1];   // the point nearest to the viewer in this column is what touches the glass
+    if (dd > nearD[b]) { nearD[b] = dd; zs.forEach((zz, kk) => (near[kk][b] = done[kk] ? zz : -1)); }
+  }
+  const left = X(uMin), right = X(uMax);
+  let out = `<rect x="${left}" y="${Y(H)}" width="${right - left}" height="${H * k}" class="ss-tankbox"/>`;
+  if (gB > 0) out += `<rect x="${left}" y="${Y(gB)}" width="${right - left}" height="${gB * k}" class="ss-glass"/>`;
+  const wTop = gB + (S.hw ?? 0);
+  if (S.hw !== undefined && S.hw > 0) out += `<rect x="${left}" y="${Y(wTop)}" width="${right - left}" height="${S.hw * k}" class="ss-water"/><line x1="${left}" y1="${Y(wTop)}" x2="${right}" y2="${Y(wTop)}" class="ss-wline"/>`;
+  // the corners: a thin line from bottom to top; corners facing you pale and solid, corners at the back dashed
+  const cxm = f.keys.reduce((s2, q) => s2 + q[0], 0) / f.keys.length, cym = f.keys.reduce((s2, q) => s2 + q[1], 0) / f.keys.length;
+  const real = f.keys.map((q, j) => !(f.shape === 3 && j === 2) && !(f.shape === 5 && j === 3));   // the middle of a curved front is no corner
+  if (f.shape !== 2) f.keys.forEach((q, j) => { if (!real[j]) return; const xx = X(q[0] * ax[0] + q[1] * ax[1]); if (Math.abs(xx - left) < 1 || Math.abs(xx - right) < 1) return;
+    const front = (q[0] - cxm) * toward[0] + (q[1] - cym) * toward[1] > 0;
+    out += `<line x1="${xx.toFixed(1)}" y1="${Y(0)}" x2="${xx.toFixed(1)}" y2="${Y(H)}" class="${front ? 'ss-corner' : 'ss-corner ss-corner-back'}"/>`; });
+  const prof = (arr: number[]) => arr.map((z, b) => (z < 0 ? null : [X(uMin + ((uMax - uMin) * b) / bins), Y(z)] as P)).filter(Boolean) as P[];
+  const band = (arr: number[], kk: number, cls: string, grab: boolean) => { const p = prof(arr); if (p.length < 2) return '';
+    return `<path d="M${p[0][0]} ${Y(gB)}L${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}L${p[p.length - 1][0]} ${Y(gB)}Z" fill="${TYPES[S.layers[kk].type].colour}" class="${cls}"${grab ? ` data-drag="${kk}"` : ''}>${grab ? `<title>Layer ${kk + 1}: drag to move the whole layer</title>` : ''}</path>`; };
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(tops[kk], kk, 'ss-layer ss-behind', false);
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, S.layers[kk].lockV ? 'ss-layer' : 'ss-layer ss-grab', !S.layers[kk].lockV);
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) { const p = prof(near[kk]); if (p.length > 1) out += `<path d="M${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-topline"/>`; }
+  // the thickness of every layer at both ends of the view (the unit on the top label)
+  const tlabels: { y: number; text: string }[][] = [[], []];   // [left end, right end], from the bottom layer up
+  S.layers.forEach((Ly, kk) => {
+    if (!done[kk]) return;
+    const t = near[kk], below = kk ? near[kk - 1] : t.map(() => gB);
+    const ends = [t.findIndex((z) => z >= 0), t.length - 1 - [...t].reverse().findIndex((z) => z >= 0)];
+    ends.forEach((b, e) => { if (b < 0 || b >= t.length) return; const lo = below[b] < 0 ? gB : below[b], th = t[b] - lo; if (th <= 0.05) return;
+      tlabels[e].push({ y: Y((t[b] + lo) / 2), text: `${num(show('len', th, u))}${kk === S.layers.length - 1 ? ` ${UNITS.len[u]}` : ''}` }); });
+  });
+  // numbers too close together move apart; a small line points from the layer to its moved number
+  tlabels.forEach((ls, e) => { let prev = Infinity;
+    ls.forEach((lb) => { const want = lb.y, y = Math.min(want, prev - 13); prev = y; const wall = e ? right : left, sg = e ? 1 : -1, moved = Math.abs(y - want) > 1;
+      if (moved) out += `<path d="M${wall + sg * 2} ${want.toFixed(1)}L${wall + sg * 8} ${y.toFixed(1)}" class="ss-lead"/>`;
+      out += `<text x="${wall + sg * (moved ? 10 : 4)}" y="${y.toFixed(1)}" class="ss-small" text-anchor="${e ? 'start' : 'end'}" dominant-baseline="central">${lb.text}</text>`; }); });
+  // MEASUREMENTS: the height on the left; the water depth and the empty space on the right; every side you see underneath
+  const hx = left - 50;   // the height line, clear of the layer labels
+  out += `<line x1="${hx}" y1="${Y(0)}" x2="${hx}" y2="${Y(H)}" class="ss-dim"/><line x1="${hx - 4}" y1="${Y(0)}" x2="${hx + 4}" y2="${Y(0)}" class="ss-dim"/><line x1="${hx - 4}" y1="${Y(H)}" x2="${hx + 4}" y2="${Y(H)}" class="ss-dim"/>`;
+  out += `<text x="${hx}" y="${Y(H) - 9}" class="ss-small" text-anchor="middle">${L(H)}</text>`;   // the height, above its line (never cut off)
+  const names = f.shape === 0 || f.shape === 1 ? ['Length', 'Width', 'Length', 'Width'] : [];
+  const sides: { x1: number; x2: number; text: string }[] = [];
+  if (f.shape === 2) sides.push({ x1: left, x2: right, text: `Diameter ${L(uMax - uMin)}` });
+  else f.keys.forEach((q, j) => {
+    const r = f.keys[(j + 1) % f.keys.length], curved = (f.shape === 3 && (j === 1 || j === 2)) || (f.shape === 5 && (j === 2 || j === 3));
+    const nx = -(r[1] - q[1]), ny = r[0] - q[0], mx = (q[0] + r[0]) / 2 - cxm, my = (q[1] + r[1]) / 2 - cym, outward = nx * mx + ny * my > 0 ? 1 : -1;
+    if ((nx * toward[0] + ny * toward[1]) * outward <= 1e-6) return;   // this side faces away from you
+    const xa = X(q[0] * ax[0] + q[1] * ax[1]), xb = X(r[0] * ax[0] + r[1] * ax[1]); if (Math.abs(xb - xa) < 34) return;
+    sides.push({ x1: Math.min(xa, xb), x2: Math.max(xa, xb), text: curved ? 'curved front' : `${names[j] ? names[j] + ' ' : ''}${L(Math.hypot(r[0] - q[0], r[1] - q[1]))}` });
+  });
+  sides.forEach((sd) => { const yy = base + 14;
+    out += `<line x1="${sd.x1 + 2}" y1="${yy}" x2="${sd.x2 - 2}" y2="${yy}" class="ss-dim"/><line x1="${sd.x1 + 2}" y1="${yy - 4}" x2="${sd.x1 + 2}" y2="${yy + 4}" class="ss-dim"/><line x1="${sd.x2 - 2}" y1="${yy - 4}" x2="${sd.x2 - 2}" y2="${yy + 4}" class="ss-dim"/>`;
+    out += `<text x="${(sd.x1 + sd.x2) / 2}" y="${yy + 13}" class="ss-small" text-anchor="middle">${sd.text}</text>`; });
+  // the handles (dots) and the edges between them
+  const handles: Handle[] = [], edges: Edge[] = [];
+  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lockV) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
+  const ctr: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
+  S.layers.forEach((Ly, kk) => {
+    const i = Ly.i;
+    if (f.shape === 2) {
+      if (Ly.surf === 1) { at(ctr, kk, [`s${i}c`], `Layer ${kk + 1}: depth in the centre`); const w: P = [ctr[0] + toward[0] * f.R! * 0.98, ctr[1] + toward[1] * f.R! * 0.98]; at(w, kk, [`s${i}w`], `Layer ${kk + 1}: depth at the wall`); }
+      if (Ly.surf === 2) { at([0, -f.R! * 0.98], kk, [`s${i}b`], `Layer ${kk + 1}: depth at the back`); at([0, f.R! * 0.98], kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`); }
+      return;
+    }
+    if (Ly.surf === 1) {
+      const pr = (q: P) => q[0] * f.dir[0] + q[1] * f.dir[1], c = pr(ctr);
+      at([ctr[0] + f.dir[0] * (f.lo - c) * 0.98, ctr[1] + f.dir[1] * (f.lo - c) * 0.98], kk, [`s${i}b`], `Layer ${kk + 1}: depth at the back`);
+      at([ctr[0] + f.dir[0] * (f.hi - c) * 0.98, ctr[1] + f.dir[1] * (f.hi - c) * 0.98], kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`);
+    }
+    if (Ly.surf === 2) {
+      const n = f.keys.length, ring: { h: number; key: string; name: string; q: P; j?: number }[] = [];
+      // only the dots you can actually see: corners and middle points on a wall that faces you
+      const wallSeen = f.keys.map((q, j) => { const r2 = f.keys[(j + 1) % n], mx = (q[0] + r2[0]) / 2 - ctr[0], my = (q[1] + r2[1]) / 2 - ctr[1];
+        let nx = r2[1] - q[1], ny = -(r2[0] - q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+        return nx * toward[0] + ny * toward[1] > 0.08; });
+      // a point at the back is also seen when it is the top of all layers there and sticks out above the front by more than a dot
+      const last = done.lastIndexOf(true), front = near[0].map((_, b) => Math.max(...near.map((a) => a[b])));
+      const peeks = (q: P) => { if (zAt(q, last) - zAt(q, kk) > 0.05) return false;
+        const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); let fz = -1; for (let d = 0; d <= 4 && fz < 0; d++) fz = Math.max(front[Math.max(0, Math.min(bins, b - d))], front[Math.max(0, Math.min(bins, b + d))]);   // the nearest column that has a front
+        return fz >= 0 && Y(zAt(q, kk)) < Y(fz) - 5; };   // sticks out by more than a (small) dot
+      f.keys.forEach((q, j) => {
+        const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97], cSeen = wallSeen[j] || wallSeen[(j + n - 1) % n] || peeks(qi);
+        ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi, j });
+        if (!Ly.smooth) { const b = f.keys[(j + 1) % n], sp = sidePts(v, i, j), len = sideLen(f, j) || 1;
+          sp.at.forEach((pos, kq) => { const x = Math.min(0.999, pos / len), mq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
+            const key = `s${i}a${j}n${kq}`, h = !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [key], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()} point ${kq + 1}`);
+            if (h >= 0) handles[h].pt = { i, j, k: kq };
+            ring.push({ h, key, name: `${f.walls[j].toLowerCase()} point ${kq + 1}`, q: mq, j }); });
+          { const cuts = [0, ...sp.at, len];   // the TOP of a curve (dashed dot): up = higher hill, down = deeper valley
+            cuts.slice(1).forEach((c2, g) => { if (!gapType(v, i, j, g)) return;
+              const x = gapTop(v, i, j, g, cuts[g], c2) / len, gq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
+              if (!(wallSeen[j] || peeks(gq))) return;
+              const h2 = at(gq, kk, [`s${i}a${j}h${g}`], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()}, the top of curve ${g + 1} (up = hill, down = valley)`);
+              if (h2 >= 0) handles[h2].gap = { i, j, g }; }); } }
+      });
+      ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
+        // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
+        const mx = (r.q[0] + r2.q[0]) / 2 - ctr[0], my = (r.q[1] + r2.q[1]) / 2 - ctr[1];
+        let nx = r2.q[1] - r.q[1], ny = -(r2.q[0] - r.q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+        const seen = nx * toward[0] + ny * toward[1] > 0.08;
+        if (seen && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h, side: r.j !== undefined ? { i, j: r.j } : undefined }); });
+    }
+  });
+  // a GRAB TAB per layer, outside the tank at the height of the layer's middle: the same size however thin the layer is
+  const tabs: { kk: number; y: number }[] = [];
+  S.layers.forEach((Ly, kk) => { if (!done[kk]) return; const t = near[kk], below = kk ? near[kk - 1] : t.map(() => gB); let sum = 0, c = 0;
+    t.forEach((z, b) => { if (z < 0) return; sum += (z + (below[b] < 0 ? gB : below[b])) / 2; c++; }); if (c) tabs.push({ kk, y: Y(sum / c) }); });
+  for (let j = 1; j < tabs.length; j++) if (tabs[j - 1].y - tabs[j].y < 21) tabs[j].y = tabs[j - 1].y - 21;   // never on top of each other
+  const tx = right + 62;   // clear of the thickness labels
+  tabs.forEach(({ kk, y }) => { const Ly = S.layers[kk], lk = Ly.lockV, all = Ly.lock;   // the side view lock = up and down
+    out += `<line x1="${right + 48}" y1="${y.toFixed(1)}" x2="${tx - 11}" y2="${y.toFixed(1)}" class="ss-tabline"/>`;
+    out += `<g class="ss-tab${lk ? ' ss-tab-locked' : ''}" ${lk ? '' : `data-drag="${kk}" `}style="--lc:${TYPES[Ly.type].colour};--li:${inkOn(TYPES[Ly.type].colour)}"><title>${lk ? `Layer ${kk + 1}: up and down is locked` : `Layer ${kk + 1}: drag up or down to move the whole layer`}</title>`
+      + `<rect x="${tx - 11}" y="${(y - 9).toFixed(1)}" width="22" height="18" rx="9" ${lk ? '' : `data-drag="${kk}"`}/>`
+      + `<text x="${tx}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" ${lk ? '' : `data-drag="${kk}"`}>${kk + 1}</text>`
+      + `</g>`;
+    // the lock beside the tab: click to lock / unlock this layer (the same as the button on the layer card)
+    const lx = tx + 15, ly = y;
+    out += `<g class="ss-tlock${lk ? ' ss-tlock-on' : ''}${all ? ' ss-tlock-all' : ''}" data-tlock="${Ly.i}" role="button" tabindex="0" aria-label="${lk ? 'Unlock' : 'Lock'} up and down for layer ${kk + 1}"><title>${all ? `Layer ${kk + 1} is locked on its card (everything)` : `Layer ${kk + 1}: click to ${lk ? 'unlock up and down' : 'lock up and down (no depth changes)'}`}</title>`
+      + `<rect x="${lx - 1}" y="${(ly - 9).toFixed(1)}" width="14" height="18" class="ss-tlock-hit" data-tlock="${Ly.i}"/>`
+      + `<path d="M${lx + 1.5} ${(ly - 1).toFixed(1)}h9v7h-9z" class="ss-tlock-body" data-tlock="${Ly.i}"/>`
+      + `<path d="M${lx + 3.5} ${(ly - 1).toFixed(1)}v-2.5a2.5 2.5 0 0 1 5 0${lk ? 'v2.5' : 'v-0.5'}" class="ss-tlock-arc" data-tlock="${Ly.i}"/></g>`; });
+  edges.forEach((e, ei) => { const A = handles[e.a], B = handles[e.b]; out += `<line x1="${A.x.toFixed(1)}" y1="${A.y.toFixed(1)}" x2="${B.x.toFixed(1)}" y2="${B.y.toFixed(1)}" class="ss-edge" data-edge="${ei}"><title>${esc(e.label)}: drag up or down</title></line>`; });
+  // a small dot with a bigger invisible grab area around it
+  handles.forEach((h, hi) => { out += `<g class="ss-hg${h.gap ? ' ss-gapdot' : ''}"><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="4.5" class="ss-handle" style="--lc:${TYPES[S.layers[h.layer].type].colour}"/><circle cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" r="8" class="ss-hit" data-handle="${hi}"><title>${esc(h.label)}: drag up or down</title></circle></g>`; });
+  return { svg: `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from the side, ${viewName(view)}" class="ss-side">${out}</svg>`, scale: k, handles, edges, maxTop, limit: H, ax, uOf: (sx: number) => (sx - W / 2) / k + (uMin + uMax) / 2 };
+}
+export const viewName = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; return d < 23 || d >= 338 ? 'from the front' : d < 68 ? 'from the front right' : d < 113 ? 'from the right' : d < 158 ? 'from the back right' : d < 203 ? 'from the back' : d < 248 ? 'from the back left' : d < 293 ? 'from the left' : 'from the front left'; };
+

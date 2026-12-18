@@ -1,0 +1,313 @@
+// Substrate: the MODEL (values, the floor, points and curves along the sides, each layer's thickness, the
+// smooth top, the calculation). No drawing and no page code here.
+import { UNITS, show, num, type Values, type Unit } from '../tools';
+import { tankCalc, type P } from '../tool-size';
+
+
+// kg per litre (dry, as sold) and the share of a litre that is gaps (water fills them): averages, so "about"
+export const TYPES: { name: string; kg: number; gaps: number; colour: string }[] = [
+  { name: 'Aqua soil', kg: 0.9, gaps: 0.45, colour: '#5B4636' },
+  { name: 'Nutrient-rich soil', kg: 1.0, gaps: 0.45, colour: '#3F3128' },
+  { name: 'Lava rock', kg: 0.95, gaps: 0.5, colour: '#8E3B2C' },
+  { name: 'Sand', kg: 1.55, gaps: 0.35, colour: '#E3CD98' },
+  { name: 'Gravel', kg: 1.6, gaps: 0.38, colour: '#A39E92' },
+  { name: 'Pumice', kg: 0.6, gaps: 0.55, colour: '#D9D3C4' },
+  { name: 'Expanded clay balls', kg: 0.45, gaps: 0.45, colour: '#B5643A' },
+  { name: 'River pebbles', kg: 1.65, gaps: 0.38, colour: '#7D8A86' },
+  { name: 'Other (my own)', kg: 1, gaps: 0.4, colour: '#9C8A6A' },
+];
+export const OTHER = TYPES.length - 1;
+export const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+export const ok = (x?: number) => typeof x === 'number' && isFinite(x) && x > 0;
+export const has0 = (x?: number) => typeof x === 'number' && isFinite(x) && x >= 0;
+
+// ---------- the floor: corners for "Own shape", the front-to-back direction ----------
+export type Floor = { shape: number; inner: P[]; outer: P[]; keys: P[]; names: string[]; walls: string[]; dir: P; lo: number; hi: number; R?: number; c?: P };
+export function floorOf(v: Values): Floor | null {
+  const t = tankCalc(v);
+  if (!t.outer || !t.inner) return null;
+  const o = t.outer, sh = t.shape;
+  let keys: P[] = o, names: string[];
+  if (sh === 3) keys = [o[0], o[1], o[1 + 20], o[o.length - 1]];
+  if (sh === 5) keys = [o[0], o[1], o[2], o[2 + 20], o[o.length - 1]];
+  if (sh === 0 || sh === 1) names = ['Back left', 'Back right', 'Front right', 'Front left'];
+  else if (sh === 3) names = ['The corner', 'End of the first wall', 'Middle of the curved front', 'End of the second wall'];
+  else if (sh === 4) names = ['The corner', 'End of the first wall', 'Front right', 'Front left', 'End of the second wall'];
+  else if (sh === 5) names = ['Back left', 'Back right', 'Front right', 'Middle of the bow', 'Front left'];
+  else names = keys.map((_, i) => `Corner ${String.fromCharCode(65 + i)}`);
+  // the walls between two corners (for the middle points): short names, the fold's title says the rest
+  let walls: string[];
+  if (sh === 0 || sh === 1) walls = ['Back', 'Right', 'Front', 'Left'];
+  else if (sh === 3) walls = ['First wall', 'Front, first half', 'Front, second half', 'Second wall'];
+  else if (sh === 4) walls = ['First wall', 'Right short side', 'Front', 'Left short side', 'Second wall'];
+  else if (sh === 5) walls = ['Back', 'Right', 'Bow, right half', 'Bow, left half', 'Left'];
+  else walls = keys.map((_, i) => `Side ${String.fromCharCode(65 + i)}–${String.fromCharCode(65 + ((i + 1) % keys.length))}`);
+  // front-to-back: corner tanks from the corner towards the front glass; the rest from the back wall (y = 0) to the front
+  const dir: P = sh === 3 || sh === 4 ? [Math.SQRT1_2, Math.SQRT1_2] : [0, 1];
+  const pr = t.inner.map((q) => q[0] * dir[0] + q[1] * dir[1]);   // inside the glass: the typed front / back depth is right against the glass
+  const f: Floor = { shape: sh, inner: t.inner, outer: o, keys, names, walls, dir, lo: Math.min(...pr), hi: Math.max(...pr) };
+  if (sh === 2) { f.c = [0, 0]; f.R = Math.max(...t.inner.map((q) => Math.hypot(q[0], q[1]))); }
+  return f;
+}
+export const inside = (q: P, poly: P[]) => {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+
+// ---------- one layer's thickness at a point (cm) ----------
+export type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[]; lock: boolean; lockH: boolean; lockV: boolean; smooth: boolean };
+// POINTS ALONG A SIDE: s{i}a{j}N = how many; s{i}a{j}n{k} = depth; s{i}a{j}o{k} = the distance from the previous point
+// (or from the side's first corner); s{i}a{j}c = 1: the side is curved. Up to 1 point for every 5 cm of the side.
+export const maxPts = (len: number) => Math.max(0, Math.floor(len / 5));
+export const sideLen = (f: Floor, j: number) => { const a = f.keys[j], b = f.keys[(j + 1) % f.keys.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+export function sidePts(v: Values, i: number, j: number): { at: number[]; d: number[]; ok: boolean } {
+  const n = Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), at: number[] = [], d: number[] = []; let pos = 0, good = true;
+  for (let k = 0; k < n; k++) { const o = v[`s${i}a${j}o${k}`], dd = v[`s${i}a${j}n${k}`]; if (!ok(o) || !has0(dd)) { good = false; continue; } pos += o!; at.push(pos); d.push(dd!); }
+  return { at, d, ok: good };
+}
+export function setSide(v: Values, i: number, j: number, at: number[], d: number[], len?: number) {   // writes a side's points (sorted by place)
+  const old = sidePts(v, i, j).at;
+  if (len && old.length === at.length) {   // same points, new places: each curve top keeps its place in proportion to its gap
+    const oc = [0, ...old, len], nc = [0, ...[...at].sort((a2, b2) => a2 - b2), len];
+    for (let g = 0; g < oc.length - 1; g++) { const ee = v[`s${i}a${j}e${g}`]; if (typeof ee !== 'number') continue; const og = oc[g + 1] - oc[g], ng = nc[g + 1] - nc[g];
+      if (og > 0 && ng > 0) v[`s${i}a${j}e${g}`] = Math.round(ee * (ng / og) * 10) / 10; } }
+  if (Math.round(v[`s${i}a${j}N`] ?? 0) !== at.length) Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[ghe]\\d+$`).test(k)) delete v[k]; });   // new gaps: calm again
+  Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}a${j}[no]\\d+$`).test(k)) delete v[k]; });
+  const ord = at.map((_, k) => k).sort((a, b) => at[a] - at[b]); let prev = 0;
+  ord.forEach((k, r) => { v[`s${i}a${j}o${r}`] = Math.round((at[k] - prev) * 10) / 10; prev += v[`s${i}a${j}o${r}`]!; v[`s${i}a${j}n${r}`] = d[k]; });
+  if (ord.length) v[`s${i}a${j}N`] = ord.length; else delete v[`s${i}a${j}N`];
+}
+// the old single middle point (s{i}m{j}) becomes 1 point in the middle of its side
+export function migrate(v: Values, f: Floor) {
+  const n = Math.max(1, Math.round(v.sN ?? 1));
+  for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { if (v[`s${i}a${j}c`] === undefined) return; const was = v[`s${i}a${j}c`] === 1; delete v[`s${i}a${j}c`];   // the old per-side Curved switch: its gaps become Calm
+    if (was) for (let g = 0; g <= Math.round(v[`s${i}a${j}N`] ?? 0); g++) if (!v[`s${i}a${j}g${g}`]) v[`s${i}a${j}g${g}`] = 3; });
+  // calm (3) / hill (1) / valley (2) became one Curve with a signed height
+  for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { for (let g = 0; g <= Math.round(v[`s${i}a${j}N`] ?? 0); g++) { const ty = v[`s${i}a${j}g${g}`];
+    if (ty === 2) { v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = -(v[`s${i}a${j}h${g}`] ?? 0); } else if (ty === 3) { v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = 0; }
+    if (v[`s${i}a${j}g${g}`] === 1 && v[`s${i}a${j}e${g}`] === undefined) { const cuts = [0, ...sidePts(v, i, j).at, sideLen(f, j)]; if (g < cuts.length - 1) v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; } } });   // its top in the middle
+  for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { const m = v[`s${i}m${j}`]; if (m === undefined) return; delete v[`s${i}m${j}`];
+    if (has0(m) && !v[`s${i}a${j}N`]) setSide(v, i, j, [Math.round(sideLen(f, j) / 2 * 10) / 10], [m!]); });
+}
+// a CALM curve through the points of a side (corner, points, corner): it never goes higher or lower than the points
+// next to it (monotone). A gap set to Hill or Valley bows up or down by its own height (s{i}a{j}g{gap} = 1 hill / 2 valley,
+// s{i}a{j}h{gap} = how much, cm).
+export function curveAt(t: number[], y: number[], x: number) {
+  const n = t.length; let k = 0; while (k < n - 2 && x > t[k + 1]) k++;
+  const del = (q: number) => (y[q + 1] - y[q]) / (t[q + 1] - t[q] || 1e-9);
+  const m = (q: number) => { if (q === 0) return del(0); if (q === n - 1) return del(n - 2); const a = del(q - 1), b = del(q); return a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
+  const h = t[k + 1] - t[k] || 1e-9, s = (x - t[k]) / h;
+  let m0 = m(k), m1 = m(k + 1); const dk = del(k);   // keep the ends from overshooting too
+  if (dk === 0) { m0 = 0; m1 = 0; } else { if (m0 / dk > 3) m0 = 3 * dk; if (m1 / dk > 3) m1 = 3 * dk; }
+  const h00 = 2 * s ** 3 - 3 * s ** 2 + 1, h10 = s ** 3 - 2 * s ** 2 + s, h01 = -2 * s ** 3 + 3 * s ** 2, h11 = s ** 3 - s ** 2;
+  return h00 * y[k] + h10 * h * m0 + h01 * y[k + 1] + h11 * h * m1;
+}
+// a GAP between two points (or a point and a corner) is Straight or a Curve (s{i}a{j}g{gap} = 1). A curve has one top
+// (or bottom): s{i}a{j}h{gap} = its height above the straight line between the two points (2 = a hill, -2 = a valley) and
+// s{i}a{j}e{gap} = its place, cm from the gap's start. At that top the curve is level (like a line touching a circle);
+// from there it bends smoothly down to both points.
+export const gapType = (v: Values, i: number, j: number, g: number) => (v[`s${i}a${j}g${g}`] === 1 ? 1 : 0);
+export const num0 = (x?: number) => typeof x === 'number' && isFinite(x);
+export const gapTop = (v: Values, i: number, j: number, g: number, a: number, b: number) => { const ee = v[`s${i}a${j}e${g}`]; return a + (num0(ee) ? Math.min(b - a, Math.max(0, ee!)) : (b - a) / 2); };   // cm from the side's start
+export function gapCurve(y0: number, y1: number, s: number, p: number, h: number) {   // s, p: 0..1 along the gap
+  const yc = y0 + (y1 - y0) * p + h;
+  if (s <= p) { const u = s / (p || 1e-9); return y0 + (yc - y0) * (1 - (1 - u) ** 2); }
+  const u = (s - p) / (1 - p || 1e-9); return yc + (y1 - yc) * u ** 2;
+}
+export function ctrlPts(f: Floor, v: Values, i: number, mids = true): { pts: P[]; d: number[] } | null {
+  const pts: P[] = [], d: number[] = [];
+  const n = f.keys.length;
+  for (let j = 0; j < n; j++) { if (!has0(v[`s${i}p${j}`])) return null; }
+  for (let j = 0; j < n; j++) {
+    const a = f.keys[j], b = f.keys[(j + 1) % n], pa = v[`s${i}p${j}`]!, pb = v[`s${i}p${(j + 1) % n}`]!;
+    pts.push(a); d.push(pa);
+    if (!mids) continue;
+    const sp = sidePts(v, i, j); if (!sp.ok) return null;
+    const len = sideLen(f, j) || 1, at = (x: number): P => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
+    const inside = sp.at.map((x, k) => [Math.min(0.999, x / len), sp.d[k]] as const).filter(([x]) => x > 0);
+    const curvy = Array.from({ length: inside.length + 1 }, (_, g) => gapType(v, i, j, g)).some((ty) => ty !== 0);
+    if (!inside.length && !curvy) continue;
+    if (curvy) {   // straight gaps stay straight; a curve gap follows its own round curve through its top
+      const T = [0, ...inside.map(([x]) => x), 1], Y = [pa, ...inside.map(([, y]) => y), pb], smp: [number, number][] = inside.map(([x, y]) => [x, y]);   // the points themselves exactly
+      for (let q = 1; q < 96; q++) { const x = q / 96; let g = 0; while (g < T.length - 2 && x > T[g + 1]) g++;
+        const gl = T[g + 1] - T[g] || 1e-9, sg = (x - T[g]) / gl;
+        let y = Y[g] + (Y[g + 1] - Y[g]) * sg;
+        if (gapType(v, i, j, g)) { const hh = v[`s${i}a${j}h${g}`], ee = v[`s${i}a${j}e${g}`], p0 = num0(ee) ? Math.min(0.98, Math.max(0.02, ee! / (gl * len))) : 0.5;
+          y = gapCurve(Y[g], Y[g + 1], sg, p0, num0(hh) ? hh! : 0); }
+        smp.push([x, Math.max(0, y)]); }
+      smp.sort((A, B) => A[0] - B[0]).forEach(([x, y]) => { pts.push(at(x)); d.push(y); });   // in order along the side
+    } else inside.forEach(([x, y]) => { pts.push(at(x)); d.push(y); });
+  }
+  return { pts, d };
+}
+export function thicknessFn(f: Floor, v: Values, L: Layer): ((q: P) => number) | null {
+  const i = L.i, s = L.surf;
+  if (f.shape === 2) {   // cylinder
+    if (s === 0) { const d = v[`s${i}d`]; return has0(d) ? () => d! : null; }
+    if (s === 1) { const c = v[`s${i}c`], w = v[`s${i}w`]; if (!has0(c) || !has0(w)) return null; return (q) => w! + (c! - w!) * Math.max(0, 1 - Math.hypot(q[0], q[1]) / f.R!); }
+    const fr = v[`s${i}f`], bk = v[`s${i}b`]; if (!has0(fr) || !has0(bk)) return null;
+    return (q) => bk! + (fr! - bk!) * ((q[1] + f.R!) / (2 * f.R!));
+  }
+  if (s === 0) { const d = v[`s${i}d`]; return has0(d) ? () => d! : null; }
+  if (s === 1) {
+    const fr = v[`s${i}f`], bk = v[`s${i}b`]; if (!has0(fr) || !has0(bk)) return null;
+    return (q) => { const t = ((q[0] * f.dir[0] + q[1] * f.dir[1]) - f.lo) / (f.hi - f.lo || 1); return bk! + (fr! - bk!) * Math.min(1, Math.max(0, t)); };
+  }
+  // own shape: straight lines between the points; inside, triangles towards the middle (the average depth)
+  const cp = ctrlPts(f, v, i, !L.smooth); if (!cp) return null;
+  return interp(cp);
+}
+export function interp(cp: { pts: P[]; d: number[] }): (q: P) => number {
+  // the middle: the shape's own centre (area), and the average depth all along the edge (so many points on one curved
+  // side do not pull the middle towards that side)
+  const m = cp.pts.length; let A2 = 0, cx = 0, cy = 0, per = 0, cd = 0;
+  for (let j = 0; j < m; j++) { const a = cp.pts[j], b = cp.pts[(j + 1) % m], cr = a[0] * b[1] - b[0] * a[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    A2 += cr; cx += (a[0] + b[0]) * cr; cy += (a[1] + b[1]) * cr; per += l; cd += ((cp.d[j] + cp.d[(j + 1) % m]) / 2) * l; }
+  if (Math.abs(A2) > 1e-9) { cx /= 3 * A2; cy /= 3 * A2; } else { cx = cp.pts.reduce((a, q) => a + q[0], 0) / m; cy = cp.pts.reduce((a, q) => a + q[1], 0) / m; }
+  cd = per ? cd / per : cp.d.reduce((a, x) => a + x, 0) / m;
+  return (q) => {
+    let best = cd, bestErr = Infinity;
+    for (let j = 0; j < m; j++) {
+      const a = cp.pts[j], b = cp.pts[(j + 1) % m];
+      const det = (a[0] - cx) * (b[1] - cy) - (b[0] - cx) * (a[1] - cy); if (Math.abs(det) < 1e-12) continue;
+      const wa = ((q[0] - cx) * (b[1] - cy) - (b[0] - cx) * (q[1] - cy)) / det, wb = ((a[0] - cx) * (q[1] - cy) - (q[0] - cx) * (a[1] - cy)) / det, wc = 1 - wa - wb;
+      const err = Math.max(0, -wa) + Math.max(0, -wb) + Math.max(0, -wc);
+      if (err < bestErr) { bestErr = err; const A = Math.max(0, wa), B = Math.max(0, wb), C = Math.max(0, wc), S = A + B + C || 1; best = (A * cp.d[j] + B * cp.d[(j + 1) % m] + C * cd) / S; }
+      if (err === 0) break;
+    }
+    return best;
+  };
+}
+
+// ---------- all layers together: a SMOOTH TOP layer is straight on top, its bottom follows the layer below ----------
+export const RAISED: { layer: number; text: string }[] = [];   // the edges a smooth top had to raise (for the notes)
+export function layerFns(f: Floor, v: Values, Ls: Layer[]): (((q: P) => number) | null)[] {
+  RAISED.length = 0;
+  const raw = Ls.map((Ly) => thicknessFn(f, v, Ly)), out: (((q: P) => number) | null)[] = [];
+  const below = (k: number) => (q: P) => { let z = 0; for (let j = 0; j < k; j++) { const fn = out[j]; if (fn) z += Math.max(0, fn(q)); } return z; };
+  const highest = (b: (q: P) => number) => {   // the highest point of the layers below (a quick grid)
+    const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 50;
+    let top = 0; for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) if (inside([x, y], f.inner)) top = Math.max(top, b([x, y]));
+    f.inner.forEach((q) => (top = Math.max(top, b(q)))); return top; };
+  Ls.forEach((Ly, k) => {
+    const fn = raw[k]; if (!fn || !Ly.smooth) { out.push(fn); return; }
+    const b = below(k), i = Ly.i, s = Ly.surf, ctr: P = f.shape === 2 ? [0, 0] : [f.inner.reduce((a, q) => a + q[0], 0) / f.inner.length, f.inner.reduce((a, q) => a + q[1], 0) / f.inner.length];
+    let top: (q: P) => number;
+    if (s === 0) { const lvl = highest(b) + v[`s${i}d`]!; top = () => lvl; }   // flat: level, the depth counted from the highest point below
+    else if (f.shape === 2 && s === 1) {   // cylinder, centre / wall: a straight cone from the centre to the wall
+      const ring = Array.from({ length: 16 }, (_, j) => b([Math.cos(j * Math.PI / 8) * f.R! * 0.98, Math.sin(j * Math.PI / 8) * f.R! * 0.98])).reduce((a, x) => a + x, 0) / 16;
+      const tc = b([0, 0]) + v[`s${i}c`]!, tw = ring + v[`s${i}w`]!;
+      top = (q) => tw + (tc - tw) * Math.max(0, 1 - Math.hypot(q[0], q[1]) / f.R!);
+    } else if (s === 1 || f.shape === 2) {   // even slope (and cylinder back / front): a straight slope from the back to the front
+      const dir: P = f.shape === 2 ? [0, 1] : f.dir, pr = (q: P) => q[0] * dir[0] + q[1] * dir[1], lo = f.shape === 2 ? -f.R! : f.lo, hi = f.shape === 2 ? f.R! : f.hi, c = pr(ctr);
+      const tb = b([ctr[0] + dir[0] * (lo - c) * 0.98, ctr[1] + dir[1] * (lo - c) * 0.98]) + v[`s${i}b`]!, tf = b([ctr[0] + dir[0] * (hi - c) * 0.98, ctr[1] + dir[1] * (hi - c) * 0.98]) + v[`s${i}f`]!;
+      top = (q) => { const t = (pr(q) - lo) / (hi - lo || 1); return tb + (tf - tb) * Math.min(1, Math.max(0, t)); };
+    } else {   // own shape: the top at each corner = the layer below there + the depth; straight edges between the corners
+      const cp = ctrlPts(f, v, i, false)!, n = cp.pts.length, inn = (q: P): P => [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97];
+      const T = cp.pts.map((q, j) => b(inn(q)) + cp.d[j]);
+      // a hill of the layer below that reaches an edge RAISES THE WHOLE EDGE (both its corners), so the edge stays straight (0 cm over the hill)
+      for (let pass = 0; pass < 3; pass++) for (let j = 0; j < n; j++) {
+        const a = cp.pts[j], c2 = cp.pts[(j + 1) % n]; let need = 0;
+        for (let t = 0.02; t < 1; t += 0.02) { const q = inn([a[0] + (c2[0] - a[0]) * t, a[1] + (c2[1] - a[1]) * t]); need = Math.max(need, b(q) - (T[j] + (T[(j + 1) % n] - T[j]) * t)); }
+        if (need > 0.01) { T[j] += need; T[(j + 1) % n] += need;
+          const tx = `${f.names[j].toLowerCase()} to ${f.names[(j + 1) % n].toLowerCase()}`; if (!RAISED.some((r) => r.layer === k && r.text === tx)) RAISED.push({ layer: k, text: tx }); }
+      }
+      top = interp({ pts: cp.pts, d: T });
+    }
+    if (s !== 0 && !(f.shape !== 2 && s === 2)) {   // a straight slope or cone: a hill below that reaches it raises the whole surface
+      const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 40;
+      let need = 0; for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) if (inside([x, y], f.inner)) need = Math.max(need, b([x, y]) - top([x, y]));
+      if (need > 0.01) { const t0 = top; top = (q) => t0(q) + need; RAISED.push({ layer: k, text: 'the whole surface' }); }
+    }
+    out.push((q) => Math.max(0, top(q) - b(q)));
+  });
+  return out;
+}
+
+// ---------- the calculation ----------
+export type Sub = {
+  tankOk: boolean; floor: Floor | null; layers: (Layer & { litres?: number; dry?: number; wet?: number; maxTop?: number })[];
+  missing: string[]; error?: string; bad: string[]; notes: string[]; litres?: number; dry?: number; wet?: number; waterLeft?: number; swim?: number; water?: number; hw?: number; H?: number; gB?: number;
+};
+// the highest point of all layers together (above the floor glass), on a quick grid: used while dragging
+export function topOf(v: Values, f: Floor): number {
+  const Ls = layersOf(v), fns = layerFns(f, v, Ls);
+  const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 70;
+  let top = 0;
+  for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { if (!inside([x, y], f.inner)) continue;
+    let z = 0; fns.forEach((fn) => { if (fn) z += Math.max(0, fn([x, y])); }); if (z > top) top = z; }
+  // the corners themselves (the grid can miss a sharp peak)
+  f.inner.forEach((q) => { const c: P = [q[0] * 0.999 + (x0 + x1) / 2 * 0.001, q[1] * 0.999 + (y0 + y1) / 2 * 0.001]; let z = 0; fns.forEach((fn) => { if (fn) z += Math.max(0, fn(c)); }); if (z > top) top = z; });
+  return top;
+}
+export function layersOf(v: Values): Layer[] {
+  const n = Math.max(1, Math.round(v.sN ?? 1));
+  return Array.from({ length: n }, (_, i) => {
+    const type = Math.min(OTHER, Math.max(0, Math.round(v[`s${i}t`] ?? 0))), T = TYPES[type];
+    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [], lock: v[`s${i}x`] === 1, lockH: v[`s${i}x`] === 1 || v[`s${i}xh`] === 1, lockV: v[`s${i}x`] === 1 || v[`s${i}xv`] === 1, smooth: i > 0 && v[`s${i}g`] === 1 };   // s{i}g = 1: smooth top (not on layer 1: the glass is flat)   // s{i}x = 1: the layer is locked (keeps its shape)
+  });
+}
+export function subCalc(v: Values, u: Unit = 'm'): Sub {
+  const t = tankCalc(v, u), f = floorOf(v);
+  if (f) migrate(v, f);
+  const S: Sub = { tankOk: !!f, floor: f, layers: layersOf(v), missing: [], bad: [], notes: [] };
+  if (!f) return S;
+  const glass = t.glass, gB = glass ? (v.gB ?? 0) / 10 : 0, H = t.shape === 1 ? v.cS ?? 0 : v.H ?? 0;
+  S.H = H; S.gB = gB; S.water = t.water; S.hw = H - gB - Math.max(0, v.lvl ?? 0);
+  const fns = S.layers.map((L) => {
+    if (L.type === OTHER && !ok(v[`s${L.i}k`])) L.missing.push('its kg per litre');
+    const fn = thicknessFn(f, v, L); if (!fn) L.missing.push('its depth');
+    return fn;
+  });
+  const stacked = layerFns(f, v, S.layers); stacked.forEach((fn, k) => (fns[k] = fn));
+  S.layers.forEach((L) => { if (L.missing.length) S.missing.push(`layer ${L.i + 1} (${L.missing.join(' and ')})`); });
+  if (S.missing.length) return S;
+  // the points along a side must fit on that side
+  for (const L of S.layers) { if (f.shape === 2 || L.surf !== 2 || L.smooth) continue;
+    for (let j = 0; j < f.keys.length; j++) { const sp = sidePts(v, L.i, j), len = sideLen(f, j);
+      if (sp.at.length && sp.at[sp.at.length - 1] >= len - 0.05) {
+        S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${L.i}a${j}o\\d+$`).test(k2));
+        S.error = `Layer ${L.i + 1}: the points on the ${f.walls[j].toLowerCase()} add up to ${num(show('len', sp.at[sp.at.length - 1], u))} ${UNITS.len[u]}, but that side is only ${num(show('len', len, u))} ${UNITS.len[u]} long. A point cannot sit outside the tank.`;
+        return S; }
+      const cuts = [0, ...sp.at, len];   // the top of a curve must sit between its two points
+      for (let g = 0; g < cuts.length - 1; g++) { const ee = v[`s${L.i}a${j}e${g}`]; if (!gapType(v, L.i, j, g) || !num0(ee)) continue;
+        const gl = cuts[g + 1] - cuts[g]; if (ee! > 0 && ee! < gl) continue;
+        S.bad = [`s${L.i}a${j}e${g}`];
+        S.error = `Layer ${L.i + 1}: the top of a curve on the ${f.walls[j].toLowerCase()} must sit between its two points: more than 0 and less than ${num(show('len', gl, u))} ${UNITS.len[u]}. A hill cannot float next to the gap.`;
+        return S; } } }
+  // the grid: about 40 000 small squares over the floor inside the glass
+  const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const cell = Math.max(0.2, Math.sqrt(((x1 - x0) * (y1 - y0)) / 40000));
+  const vol = S.layers.map(() => 0), top = S.layers.map(() => 0), bare = S.layers.map(() => 0); let cells = 0;
+  for (let x = x0 + cell / 2; x < x1; x += cell) for (let y = y0 + cell / 2; y < y1; y += cell) {
+    if (!inside([x, y], f.inner)) continue;
+    let z = 0; cells++;
+    fns.forEach((fn, k) => { const th = Math.max(0, fn!([x, y])); vol[k] += th * cell * cell; z += th; top[k] = Math.max(top[k], z); if (S.layers[k].smooth && th <= 0) bare[k]++; });
+  }
+  let L = 0, dry = 0, wet = 0, solid = 0;
+  S.layers.forEach((ly, k) => {
+    const lit = vol[k] / 1000, T = TYPES[ly.type];
+    Object.assign(ly, { litres: lit, dry: lit * ly.kg, wet: lit * ly.kg + lit * T.gaps, maxTop: top[k] });
+    L += lit; dry += lit * ly.kg; wet += lit * ly.kg + lit * T.gaps; solid += lit * (1 - T.gaps);
+  });
+  Object.assign(S, { litres: L, dry, wet });
+  if (t.water !== undefined) { S.waterLeft = Math.max(0, t.water - solid); S.swim = Math.max(0, t.water - L); }
+  const maxTop = Math.max(...top), inH = H - gB;
+  if (maxTop > inH + 1e-6) {   // higher than the tank itself: the first layer that sticks out gets its boxes marked
+    const k0 = top.findIndex((x) => x > inH + 1e-6), i0 = S.layers[Math.max(0, k0)].i;
+    S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${i0}([dfbcw]|p\\d+|a\\d+n\\d+)$`).test(k2));
+    S.error = `This is an aquarium, not a flower pot: the substrate would stick out of the tank. All layers together can be at most ${num(show('len', inH, u))} ${UNITS.len[u]} high (the "Height" minus the "Bottom glass").`;
+  } else
+  if (S.hw !== undefined && maxTop > S.hw) S.error = `The substrate reaches higher than the water. Even plants need their heads above the soil: the substrate can be at most ${num(show('len', S.hw, u))} ${UNITS.len[u]} high.`;
+  const raised = [...RAISED];
+  S.layers.forEach((ly, k) => { const r = raised.filter((x) => x.layer === k).map((x) => x.text); if (r.length) S.notes.push(`! Layer ${k + 1}: a hill of layer ${k} reaches the smooth top, so ${r[0] === 'the whole surface' ? 'the whole top was' : `the edge${r.length > 1 ? 's' : ''} from ${r.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${r.length > 1 ? 'were' : 'was'}`} raised to go over it.`); });
+  S.notes.push('The weights and the water in the gaps are averages for each type, so all results are "about".');
+  return S;
+}
+
