@@ -184,6 +184,64 @@ export function interp(cp: { pts: P[]; d: number[] }): (q: P) => number {
 }
 
 // ---------- all layers together: a SMOOTH TOP layer is straight on top, its bottom follows the layer below ----------
+// ---------- LAYER OUTLINES (18 Dec): each layer can cover only part of the floor ----------
+// s{i}oN = number of outline corners (none = the whole floor); s{i}ox{k} / s{i}oy{k} = a corner (cm, floor coordinates);
+// per edge k (corner k → k+1): s{i}og{k} = 1 curved, s{i}ob{k} = its bulge (cm, + outwards, − inwards), s{i}oe{k} = where
+// its top is (cm from corner k; empty = the middle);
+// s{i}oc{k} = 1 slope (else a cliff), s{i}os{k} = the slope width (cm). The layer is 0 outside its outline and runs
+// down to 0 across a slope band inside the outline. An edge on (or outside) the tank wall needs no slope.
+export type Outline = { corners: P[]; poly: P[]; edges: { a: number; b: number; from: number; to: number; slope: number; glass: boolean }[] };
+export function outlineOf(f: Floor, v: Values, i: number): Outline | null {
+  const n = Math.round(v[`s${i}oN`] ?? 0); if (n < 3) return null;
+  const corners: P[] = []; for (let k = 0; k < n; k++) { const x = v[`s${i}ox${k}`], y = v[`s${i}oy${k}`]; if (typeof x !== 'number' || typeof y !== 'number') return null; corners.push([x, y]); }
+  let cx = 0, cy = 0; corners.forEach((q) => { cx += q[0] / n; cy += q[1] / n; });
+  const poly: P[] = [], edges: Outline['edges'] = [];
+  corners.forEach((a, k) => {
+    const b = corners[(k + 1) % n], from = poly.length, bulge = v[`s${i}og${k}`] === 1 ? v[`s${i}ob${k}`] ?? 0 : 0, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const ee = v[`s${i}oe${k}`], pk = typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / len)) : 0.5;   // where the top of the curve is (0..1)
+    const bowAt = (t: number) => (t <= pk ? 1 - (1 - t / pk) ** 2 : 1 - ((t - pk) / (1 - pk)) ** 2);   // level at its top, 0 at both corners
+    let nx = b[1] - a[1], ny = -(b[0] - a[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    if (((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }   // outwards
+    const steps = bulge ? 24 : 1;
+    for (let q = 0; q < steps; q++) { const t = q / steps, bw = bulge * bowAt(t); poly.push([a[0] + (b[0] - a[0]) * t + nx * bw, a[1] + (b[1] - a[1]) * t + ny * bw]); }
+    const mid: P = [a[0] + (b[0] - a[0]) * pk + nx * bulge * 0.98, a[1] + (b[1] - a[1]) * pk + ny * bulge * 0.98];
+    const glass = !inside(mid, f.inner) || f.inner.some((p0, z) => { const p1 = f.inner[(z + 1) % f.inner.length]; return segDist(mid, p0, p1) < 0.6; });
+    edges.push({ a: k, b: (k + 1) % n, from, to: from + steps, slope: !glass && v[`s${i}oc${k}`] === 1 ? Math.max(0.1, v[`s${i}os${k}`] ?? 3) : 0, glass });
+  });
+  return { corners, poly, edges };
+}
+export const segDist = (q: P, a: P, b: P) => { const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1e-9, t = Math.min(1, Math.max(0, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / L2)); return Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ey * t); };
+export function coverageOf(o: Outline | null): ((q: P) => number) | null {   // 1 = full layer, 0 = none
+  if (!o) return null;
+  const m = o.poly.length;
+  return (q) => {
+    if (!inside(q, o.poly)) return 0;
+    let c = 1;
+    for (const e of o.edges) { if (!e.slope) continue;
+      for (let z = e.from; z < e.to; z++) { const d = segDist(q, o.poly[z], o.poly[(z + 1) % m]); if (d < e.slope) { const u = d / e.slope; c = Math.min(c, u * u * (3 - 2 * u)); } } }   // a smooth downhill
+    return c;
+  };
+}
+// read / write a layer's outline as corners + one set of side settings per side (corner k → k+1)
+export type OSide = { g?: number; b?: number; e?: number; c?: number; s?: number };
+export function readOutline(v: Values, i: number): { corners: P[]; sides: OSide[] } {
+  const n = Math.round(v[`s${i}oN`] ?? 0), corners: P[] = [], sides: OSide[] = [];
+  for (let k = 0; k < n; k++) { corners.push([v[`s${i}ox${k}`] ?? 0, v[`s${i}oy${k}`] ?? 0]); sides.push({ g: v[`s${i}og${k}`], b: v[`s${i}ob${k}`], e: v[`s${i}oe${k}`], c: v[`s${i}oc${k}`], s: v[`s${i}os${k}`] }); }
+  return { corners, sides };
+}
+export function setOutline(v: Values, i: number, corners: P[] | null, sides: OSide[] = []) {
+  Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}o([xygbecs]\\d+|N)$`).test(k)) delete v[k]; });
+  if (!corners) return;   // null = the whole floor again
+  v[`s${i}oN`] = corners.length;
+  corners.forEach((q, k) => { v[`s${i}ox${k}`] = Math.round(q[0] * 10) / 10; v[`s${i}oy${k}`] = Math.round(q[1] * 10) / 10; const sd = sides[k] ?? {};
+    if (sd.g === 1) { v[`s${i}og${k}`] = 1; v[`s${i}ob${k}`] = sd.b ?? 0; if (typeof sd.e === 'number') v[`s${i}oe${k}`] = Math.round(sd.e * 10) / 10; } if (sd.c === 1) { v[`s${i}oc${k}`] = 1; v[`s${i}os${k}`] = sd.s ?? 3; } });
+}
+// the start of an outline: the tank's own corners for a box-shaped tank, otherwise a rectangle around the floor
+export function startOutline(f: Floor): P[] {
+  if (f.shape === 0 || f.shape === 1) return f.inner.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as P);
+  const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+}
 export const RAISED: { layer: number; text: string }[] = [];   // the edges a smooth top had to raise (for the notes)
 export function layerFns(f: Floor, v: Values, Ls: Layer[]): (((q: P) => number) | null)[] {
   RAISED.length = 0;
@@ -194,7 +252,8 @@ export function layerFns(f: Floor, v: Values, Ls: Layer[]): (((q: P) => number) 
     let top = 0; for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) if (inside([x, y], f.inner)) top = Math.max(top, b([x, y]));
     f.inner.forEach((q) => (top = Math.max(top, b(q)))); return top; };
   Ls.forEach((Ly, k) => {
-    const fn = raw[k]; if (!fn || !Ly.smooth) { out.push(fn); return; }
+    const cov = coverageOf(outlineOf(f, v, Ly.i));   // the layer's outline (null = the whole floor)
+    const fn = raw[k]; if (!fn || !Ly.smooth) { out.push(fn && cov ? (q) => Math.max(0, fn(q)) * cov(q) : fn); return; }
     const b = below(k), i = Ly.i, s = Ly.surf, ctr: P = f.shape === 2 ? [0, 0] : [f.inner.reduce((a, q) => a + q[0], 0) / f.inner.length, f.inner.reduce((a, q) => a + q[1], 0) / f.inner.length];
     let top: (q: P) => number;
     if (s === 0) { const lvl = highest(b) + v[`s${i}d`]!; top = () => lvl; }   // flat: level, the depth counted from the highest point below
@@ -223,7 +282,7 @@ export function layerFns(f: Floor, v: Values, Ls: Layer[]): (((q: P) => number) 
       let need = 0; for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) if (inside([x, y], f.inner)) need = Math.max(need, b([x, y]) - top([x, y]));
       if (need > 0.01) { const t0 = top; top = (q) => t0(q) + need; RAISED.push({ layer: k, text: 'the whole surface' }); }
     }
-    out.push((q) => Math.max(0, top(q) - b(q)));
+    out.push(cov ? (q) => Math.max(0, top(q) - b(q)) * cov(q) : (q) => Math.max(0, top(q) - b(q)));
   });
   return out;
 }
@@ -267,6 +326,11 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
   const stacked = layerFns(f, v, S.layers); stacked.forEach((fn, k) => (fns[k] = fn));
   S.layers.forEach((L) => { if (L.missing.length) S.missing.push(`layer ${L.i + 1} (${L.missing.join(' and ')})`); });
   if (S.missing.length) return S;
+  // the top of a curved outline side must sit between its two corners
+  for (const L of S.layers) { const O = readOutline(v, L.i), n = O.corners.length;
+    for (let k = 0; k < n; k++) { const ee = v[`s${L.i}oe${k}`]; if (v[`s${L.i}og${k}`] !== 1 || typeof ee !== 'number') continue;
+      const A = O.corners[k], B = O.corners[(k + 1) % n], len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (ee > 0 && ee < len) continue;
+      S.bad = [`s${L.i}oe${k}`]; S.error = `Layer ${L.i + 1}: the top of the curve on side ${String.fromCharCode(65 + k)} → ${String.fromCharCode(65 + (k + 1) % n)} must sit between its two corners: more than 0 and less than ${num(show('len', len, u))} ${UNITS.len[u]}.`; return S; } }
   // the points along a side must fit on that side
   for (const L of S.layers) { if (f.shape === 2 || L.surf !== 2 || L.smooth) continue;
     for (let j = 0; j < f.keys.length; j++) { const sp = sidePts(v, L.i, j), len = sideLen(f, j);

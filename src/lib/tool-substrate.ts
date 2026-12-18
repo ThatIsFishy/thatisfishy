@@ -8,13 +8,15 @@
 // file (the card: boxes, buttons, dragging). Values: see the comments in substrate/model.ts.
 import { UNITS, show, num, parseNum, fmt, save, type Store, type Values, type Kind } from './tools';
 import { tankCalc, renderSize, SHAPES, type P } from './tool-size';
-import { type Floor, type Layer, OTHER, TYPES, esc, floorOf, gapTop, gapType, has0, layersOf, maxPts, migrate, setSide, sideLen, sidePts, subCalc, thicknessFn, topOf } from './substrate/model';
+import { type Floor, type Layer, OTHER, TYPES, esc, floorOf, gapTop, gapType, has0, layersOf, maxPts, migrate, setSide, sideLen, sidePts, subCalc, thicknessFn, topOf, outlineOf, readOutline, setOutline, startOutline, type OSide } from './substrate/model';
 import { LOCK, OPEN, type Side, W, sideSvg, topSvg, viewName, TOPMAP } from './substrate/draw';
 export { TYPES, subCalc, layersOf, maxPts, setSide } from './substrate/model';
 
 // ---------- the card ----------
 type Ctx = { strip?: string; redraw?: () => void };
 let VIEW = 0, SEL = 0;
+let OUTEDIT = false;   // the top view: shape the chosen layer's outline (instead of its depth points)
+const OPENO = new Set<number>();   // open "Where the layer lies" folds
 const OPENF = new Set<number>();   // the layers whose "Points along the sides" fold is open (kept while the card is drawn again)   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
 export function renderSubstrate(box: HTMLElement, st: Store, name: string, onChange: () => void, ctx: Ctx = {}) {
   const v = st.v, u = st.unit, lenU = UNITS.len[u];
@@ -24,6 +26,17 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const field = (k: string, label: string, kind: Kind = 'len', star = true) => `<div><label for="in-${k}">${esc(label)} (${kind === 'num' ? 'kg/L' : UNITS[kind][u]})${star ? '<span class="sz-star" aria-hidden="true">*</span>' : ''}</label><input id="in-${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${k}" data-kind="${kind}" value="${kind === 'num' ? (typeof v[k] === 'number' ? num(v[k]!) : '') : val(k)}"></div>`;
   const cyl = f?.shape === 2;
   const surfNames = cyl ? ['Flat', 'Highest in the centre', 'Highest at the wall'] : ['Flat', 'Even slope', 'Own shape'];
+  // WHERE THE LAYER LIES: its outline in the top view (the whole floor until it is shaped); per side Cliff ↔ Slope (+ width)
+  // and Straight ↔ Curve (+ bulge); sides on the glass need no slope
+  const outlineFold = (L: typeof layers[number]) => {
+    if (!f) return ''; const i = L.i, OL = outlineOf(f, v, i), sw = (k: string, on: boolean, a: string, b: string, lab: string) => `<button type="button" class="ss-smooth ss-sc" role="switch" aria-checked="${on}" ${k} ${L.lockH ? 'disabled' : ''} aria-label="${lab}"><span class="ss-sl">${a}</span><span class="ss-sw" aria-hidden="true"></span><span class="ss-sl">${b}</span></button>`;
+    const body = !OL ? `<p class="ss-gaphelp">This layer covers the whole floor.</p><button type="button" class="sz-mini" data-ostart="${i}" ${L.lockH ? 'disabled' : ''}>Shape where it lies</button>`
+      : OL.edges.map((e2, k) => { const A = String.fromCharCode(65 + e2.a), B = String.fromCharCode(65 + e2.b), slope = v[`s${i}oc${k}`] === 1, curve = v[`s${i}og${k}`] === 1;
+        return `<div class="ss-oside"><div class="ss-grow${slope && !e2.glass ? ' ss-grow-o' : ''}"><span class="ss-gname">Side ${A} → ${B}</span>${e2.glass ? '<span class="ss-gaphelp">on the glass (no slope)</span>' : sw(`data-oslope="${i}:${k}"`, slope, 'Cliff', 'Slope', `Slope on side ${A}–${B}`) + (slope ? field(`s${i}os${k}`, 'Slope width') : '')}</div>
+          <div class="ss-grow${curve ? ' ss-grow-o2' : ''}"><span class="ss-gname"></span>${sw(`data-ocurve="${i}:${k}"`, curve, 'Straight', 'Curve', `Curve on side ${A}–${B}`)}${curve ? field(`s${i}ob${k}`, 'Bulge') + field(`s${i}oe${k}`, `From ${A}`) : ''}</div></div>`; }).join('')
+        + `<p class="ss-gaphelp">Bulge: 3 = 3 ${lenU} outwards, −3 = 3 ${lenU} inwards. Shape the corners in the top view (switch on "Shape where the layer lies").</p><button type="button" class="sz-mini" data-oreset="${i}" ${L.lockH ? 'disabled' : ''}>↺ The whole floor again</button>`;
+    return `<details class="ss-mids" data-ofold="${i}"${OL && OPENO.has(i) ? ' open' : ''}><summary>Where the layer lies <small>(${OL ? `${OL.corners.length} corners` : 'the whole floor'})</small></summary><div class="ss-sgrps">${body}</div></details>`;
+  };
   const layerHtml = layers.map((L) => {
     const i = L.i;
     let depth = '';
@@ -51,7 +64,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lockV ? 'disabled' : ''}>${s}</button>`).join('')}</div>
       ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lockV ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(straight on top; the bottom follows layer ${i})</small></button>` : ''}
-      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
+      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${outlineFold(L).replace(/<input id="in-([^"]+)"/g, (m) => (L.lockH ? `${m} readonly` : m))}${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
     : `<p class="ss-tank-line ss-need">First the tank: fill in its shape and size here (it is shared with Tank size).</p>`;
@@ -60,7 +73,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     <div class="sz-grid"><div class="sz-left"><div class="ss-layers">${layerHtml}</div>
       <button type="button" class="sz-mini" data-ladd>+ Add a layer</button>
       <p class="sz-legend"><span class="sz-star">*</span> Needed for the result.</p></div>
-    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
+    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption><button type="button" class="ss-smooth ss-oswitch" role="switch" aria-checked="${OUTEDIT}" data-outedit><span class="ss-sw" aria-hidden="true"></span>Shape where the layer lies</button><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
       <figure class="sz-draw"><figcaption>Seen from the side <span class="ss-viewname" data-viewname></span></figcaption><p class="ss-rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg> Drag to rotate</p><div class="ss-views" role="group" aria-label="Turn the side view">${['Front', 'Right', 'Back', 'Left'].map((n, i) => `<button type="button" class="sz-mini" data-view="${i * 90}">${n}</button>`).join('')}</div><div class="ss-sidebox" data-side></div><p class="sz-hint" data-shint aria-live="polite"></p></figure>` : ''}</div></div>
     <div class="tl-out" data-sout></div><div class="sz-notes" data-snotes></div>`;
 
@@ -74,7 +87,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   function update() {
     const uu = st.unit, S = subCalc(v, uu);
     const tw = box.querySelector<HTMLElement>('[data-tw]'); if (tw) tw.textContent = fmt('vol', S.water ?? null, uu);
-    const top = box.querySelector<HTMLElement>('[data-top]'); if (top && S.floor) top.innerHTML = topSvg(S, v, VIEW, SEL, uu);
+    const top = box.querySelector<HTMLElement>('[data-top]'); if (top && S.floor) top.innerHTML = topSvg(S, v, VIEW, SEL, uu, OUTEDIT);
     const sd = box.querySelector<HTMLElement>('[data-side]'); if (sd && S.floor) { side = sideSvg(S, v, VIEW, uu); sd.innerHTML = side.svg; const vn = box.querySelector<HTMLElement>('[data-viewname]'); if (vn) vn.textContent = `(${viewName(VIEW)})`; }
     const out = box.querySelector<HTMLElement>('[data-sout]')!, notes = box.querySelector<HTMLElement>('[data-snotes]')!;
     if (!S.tankOk) { out.innerHTML = '<p class="sz-need">I do not like guessing. Please fill in your tank first.</p>'; notes.innerHTML = ''; return; }
@@ -101,7 +114,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((c) => c.addEventListener('pointerdown', () => { anchor = `[data-sel="${c.dataset.sel}"]`; }, true));
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((c) => c.addEventListener('focusin', () => { anchor = `[data-sel="${c.dataset.sel}"]`; }, true));
   box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => inp.addEventListener('input', () => {
-    const kind = inp.dataset.kind as Kind, nn = parseNum(inp.value.replace(/[−–]/g, '-')), signed = /a\d+h\d+$/.test(inp.dataset.k!), bad = inp.value.trim() !== '' && (nn == null || (nn < 0 && !signed));
+    const kind = inp.dataset.kind as Kind, nn = parseNum(inp.value.replace(/[−–]/g, '-')), signed = /a\d+h\d+$|ob\d+$/.test(inp.dataset.k!), bad = inp.value.trim() !== '' && (nn == null || (nn < 0 && !signed));
     inp.toggleAttribute('aria-invalid', bad);
     v[inp.dataset.k!] = nn == null || (nn < 0 && !signed) ? undefined : kind === 'num' ? nn : st.unit === 'i' ? UNITS[kind].from(nn) : nn;
     save(st); update(); onChange();
@@ -132,6 +145,16 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLButtonElement>('[data-gmid]').forEach((b) => b.addEventListener('click', () => { if (!f) return; const [i, j, g] = b.dataset.gmid!.split(':').map(Number), cuts = [0, ...sidePts(v, i, j).at, sideLen(f, j)];
     v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-pdel]').forEach((b) => b.addEventListener('click', () => { const [i, j, k] = b.dataset.pdel!.split(':').map(Number); SEL = i; delPoint(i, j, k); rebuild(); }));
+  const ensureOutline = (i: number) => { if (f && !outlineOf(f, v, i)) setOutline(v, i, startOutline(f)); };
+  box.querySelector<HTMLButtonElement>('[data-outedit]')?.addEventListener('click', () => { OUTEDIT = !OUTEDIT; if (OUTEDIT) { ensureOutline(layersOf(v)[SEL]?.i ?? 0); OPENO.add(SEL); } anchor = '[data-top]'; rebuild(); });
+  box.querySelectorAll<HTMLButtonElement>('[data-ostart]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ostart!; ensureOutline(i); SEL = i; OUTEDIT = true; OPENO.add(i); rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-oreset]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.oreset!; setOutline(v, i, null); SEL = i; rebuild(); }));
+  const flipSide = (attr: string, key: string, valKey: string, start: number) => box.querySelectorAll<HTMLButtonElement>(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
+    const [i, k] = b.getAttribute(attr)!.split(':').map(Number); if (v[`s${i}${key}${k}`] === 1) { delete v[`s${i}${key}${k}`]; delete v[`s${i}${valKey}${k}`]; } else { v[`s${i}${key}${k}`] = 1; v[`s${i}${valKey}${k}`] = start; } SEL = i; OPENO.add(i); rebuild(); }));
+  flipSide('data-oslope', 'oc', 'os', 3); flipSide('data-ocurve', 'og', 'ob', 3);
+  box.querySelectorAll<HTMLButtonElement>('[data-ocurve]').forEach((b) => b.addEventListener('click', () => { const [i, k] = b.dataset.ocurve!.split(':').map(Number);   // its top starts in the middle
+    if (v[`s${i}og${k}`] !== 1) { const O = readOutline(v, i), A = O.corners[k], B = O.corners[(k + 1) % O.corners.length]; v[`s${i}oe${k}`] = Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 2 * 10) / 10; } else delete v[`s${i}oe${k}`]; }, true));   // (runs before the switch flips)
+  box.querySelectorAll<HTMLDetailsElement>('details[data-ofold]').forEach((d) => d.addEventListener('toggle', () => { const i = +d.dataset.ofold!; if (d.open) OPENO.add(i); else OPENO.delete(i); }));
   box.querySelectorAll<HTMLDetailsElement>('details[data-fold]').forEach((d) => d.addEventListener('toggle', () => { const i = +d.dataset.fold!; if (d.open) OPENF.add(i); else OPENF.delete(i); }));
   box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g] = b.dataset.gap!.split(':').map(Number);
     if (v[`s${i}a${j}g${g}`] === 1) { delete v[`s${i}a${j}g${g}`]; delete v[`s${i}a${j}h${g}`]; delete v[`s${i}a${j}e${g}`]; }
@@ -147,15 +170,27 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   // the TOP VIEW: drag a point along its side; double-tap a side = a new point, a point = remove it
   const topBox = box.querySelector<HTMLElement>('[data-top]'), thint = box.querySelector<HTMLElement>('[data-thint]');
   const tIdle = 'Drag a point (or the dashed top of a curve) along its side. Double-tap a side to add a point, a point to remove it.';
+  const oIdle = 'Drag a corner (A, B…) to move it, a dashed dot to curve a side, a white dot to change a slope. Double-tap a side for a new corner, a corner to remove it.';
   if (topBox && f) {
-    if (thint) thint.textContent = tIdle;
+    if (thint) thint.textContent = OUTEDIT ? oIdle : tIdle;
     let tl: { j: number; k: number; at: number[]; x0: number; y0: number; len: number } | null = null, tT = 0, tX = 0, tY = 0;
     let tg2: { j: number; g: number; a: number; b: number; e0: number; x0: number; y0: number; len: number } | null = null;
+    let tO: { mode: 'corner' | 'bulge' | 'slope'; j: number; i: number } | null = null;
     const svgXY = (e: PointerEvent): P => { const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width; return [(e.clientX - r.left) * sc, (e.clientY - r.top) * sc]; };
     topBox.addEventListener('pointerdown', (e) => {
       const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
-      if (ts !== null) { e.preventDefault(); SEL = +ts; update(); return; }
+      if (ts !== null) { e.preventDefault(); SEL = +ts; if (OUTEDIT) { ensureOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
       if (hl !== null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); return; }
+      const oc = tg.getAttribute('data-oc'), oe = tg.getAttribute('data-oe'), ob = tg.getAttribute('data-ob'), os = tg.getAttribute('data-os');
+      if ((oc ?? oe ?? ob ?? os) !== null && TOPMAP) { const Lo = layersOf(v)[SEL]; if (!Lo) return; e.preventDefault();
+        const now2 = performance.now(), dbl2 = now2 - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl2 ? 0 : now2; tX = e.clientX; tY = e.clientY;
+        const O = readOutline(v, Lo.i);
+        if (oc !== null && dbl2) { if (O.corners.length > 3) { O.corners.splice(+oc, 1); const sd = O.sides.splice(+oc, 1)[0]; if (+oc > 0) O.sides[+oc - 1] = { ...O.sides[+oc - 1] }; void sd; setOutline(v, Lo.i, O.corners, O.sides); anchor = '[data-top]'; rebuild(); } else if (thint) thint.textContent = 'An outline needs at least 3 corners.'; return; }
+        if (oe !== null) { if (!dbl2) return; const j = +oe, A = O.corners[j], B = O.corners[(j + 1) % O.corners.length], P0 = TOPMAP.inv(...svgXY(e)), ex = B[0] - A[0], ey = B[1] - A[1];
+          const tt = Math.min(0.95, Math.max(0.05, ((P0[0] - A[0]) * ex + (P0[1] - A[1]) * ey) / (ex * ex + ey * ey || 1)));
+          O.corners.splice(j + 1, 0, [A[0] + ex * tt, A[1] + ey * tt]); const sd: OSide = { ...O.sides[j], g: undefined, b: undefined }; O.sides[j] = { ...sd }; O.sides.splice(j + 1, 0, { ...sd });
+          setOutline(v, Lo.i, O.corners, O.sides); anchor = '[data-top]'; rebuild(); return; }
+        tO = { mode: oc !== null ? 'corner' : ob !== null ? 'bulge' : 'slope', j: +(oc ?? ob ?? os)!, i: Lo.i }; topBox.setPointerCapture(e.pointerId); return; }
       const pt = tg.getAttribute('data-tpt'), ed = tg.getAttribute('data-tedge'), tgp = tg.getAttribute('data-tgap'), Ly = layersOf(v)[SEL];
       if (tgp !== null && Ly) { e.preventDefault(); const [j, g] = tgp.split(':').map(Number), cuts = [0, ...sidePts(v, Ly.i, j).at, sideLen(f, j)];
         tg2 = { j, g, a: cuts[g], b: cuts[g + 1], e0: gapTop(v, Ly.i, j, g, cuts[g], cuts[g + 1]) - cuts[g], x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
@@ -172,6 +207,21 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     topBox.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const tg = e.target as Element, ts = tg.getAttribute?.('data-tsel'), hl = tg.getAttribute?.('data-hlock');
       if (ts != null) { e.preventDefault(); SEL = +ts; update(); } else if (hl != null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); } });
     topBox.addEventListener('pointermove', (e) => {
+      if (tO && TOPMAP) { const P0 = TOPMAP.inv(...svgXY(e)), O = readOutline(v, tO.i), n = O.corners.length, j = tO.j;
+        const xs = f.outer.map((q) => q[0]), ys = f.outer.map((q) => q[1]);
+        if (tO.mode === 'corner') { O.corners[j] = [Math.min(Math.max(...xs), Math.max(Math.min(...xs), P0[0])), Math.min(Math.max(...ys), Math.max(Math.min(...ys), P0[1]))];
+          if (thint) thint.textContent = `Corner ${String.fromCharCode(65 + j)}: ${num(show('len', O.corners[j][0], st.unit))} × ${num(show('len', O.corners[j][1], st.unit))} ${UNITS.len[st.unit]} from the back left`; }
+        else { const A = O.corners[j], B = O.corners[(j + 1) % n], cx = O.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = O.corners.reduce((a2, q) => a2 + q[1], 0) / n;
+          let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
+          const off = (P0[0] - (A[0] + B[0]) / 2) * nx + (P0[1] - (A[1] + B[1]) / 2) * ny;   // + outwards
+          const sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, along = ((P0[0] - A[0]) * (B[0] - A[0]) + (P0[1] - A[1]) * (B[1] - A[1])) / sl;
+          const offL = (P0[0] - A[0]) * nx + (P0[1] - A[1]) * ny;   // from the straight line between the corners, + outwards
+          if (tO.mode === 'bulge') { const e3 = Math.min(sl - 0.5, Math.max(0.5, along)); O.sides[j] = { ...O.sides[j], g: 1, b: Math.round(offL * 10) / 10, e: e3 };
+            if (thint) thint.textContent = `Bulge ${num(show('len', O.sides[j].b!, st.unit))} ${UNITS.len[st.unit]}, its top ${num(show('len', e3, st.unit))} ${UNITS.len[st.unit]} from ${String.fromCharCode(65 + j)}`; }
+          else { const bul = O.sides[j].g === 1 ? O.sides[j].b ?? 0 : 0; O.sides[j] = { ...O.sides[j], c: 1, s: Math.round(Math.min(40, Math.max(0.5, bul - offL)) * 10) / 10 }; if (thint) thint.textContent = `Slope width: ${num(show('len', O.sides[j].s!, st.unit))} ${UNITS.len[st.unit]}`; } }
+        setOutline(v, tO.i, O.corners, O.sides);
+        box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const x = v[inp.dataset.k!]; if (inp.dataset.k!.startsWith(`s${tO!.i}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
+        update(); return; }
       if (tg2 && TOPMAP) { const Ly = layersOf(v)[SEL], j = tg2.j, A = TOPMAP.T(f.keys[j]), B = TOPMAP.T(f.keys[(j + 1) % f.keys.length]);
         const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width, ex = B[0] - A[0], ey = B[1] - A[1];
         const along = (((e.clientX - tg2.x0) * sc * ex + (e.clientY - tg2.y0) * sc * ey) / (ex * ex + ey * ey || 1)) * tg2.len;
@@ -189,7 +239,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if (k2.startsWith(`s${Ly.i}a${j}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
-    const tEnd = () => { if (tl || tg2) { save(st); onChange(); } tl = null; tg2 = null; if (thint) thint.textContent = tIdle; };
+    const tEnd = () => { if (tl || tg2 || tO) { save(st); onChange(); } tl = null; tg2 = null; tO = null; if (thint) thint.textContent = OUTEDIT ? oIdle : tIdle; };
     topBox.addEventListener('pointerup', tEnd); topBox.addEventListener('pointercancel', tEnd);
   }
   const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');

@@ -1,15 +1,37 @@
 // Substrate: the DRAWINGS (seen from above, seen from the side) and what can be grabbed in them.
 import { UNITS, show, num, type Values, type Unit } from '../tools';
 import { type P } from '../tool-size';
-import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts } from './model';
+import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline } from './model';
 
 // ---------- drawings ----------
-export let TOPMAP: { T: (q: P) => P; k: number } | null = null;   // the top view's scale (for dragging there; set by topSvg)
+export let TOPMAP: { T: (q: P) => P; k: number; inv: (sx: number, sy: number) => P } | null = null;   // the top view's scale (for dragging there; set by topSvg)
 export const W = 360;   // drawing width
 export const inkOn = (hex: string) => { const n = parseInt(hex.slice(1), 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); return l > 150 ? '#2b2420' : '#fff'; };   // dark text on light colours
 export const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 export const OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></svg>';
-export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
+// the handles of a layer's outline in the top view: corners (squares A, B…; drag anywhere, double-tap = remove),
+// sides (double-tap = a new corner), the dashed top of a curved side (drag in or out), the slope line (drag = width)
+function outlineHandles(f: Sub['floor'] & object, v: Values, L: Layer, OL: Outline | null, T: (q: P) => P, k: number, u: Unit) {
+  if (!OL) return '';
+  const lockH = L.lockH, n = OL.corners.length; let o = '';
+  const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / n;
+  OL.edges.forEach((e2, j) => { const A = OL.corners[e2.a], B = OL.corners[e2.b], TA = T(A), TB = T(B);
+    if (!lockH) o += `<line x1="${TA[0].toFixed(1)}" y1="${TA[1].toFixed(1)}" x2="${TB[0].toFixed(1)}" y2="${TB[1].toFixed(1)}" class="ss-tedge" data-oe="${j}"><title>Side ${String.fromCharCode(65 + e2.a)}–${String.fromCharCode(65 + e2.b)}: double-tap to add a corner</title></line>`;
+    let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    const bul = v[`s${L.i}og${j}`] === 1 ? v[`s${L.i}ob${j}`] ?? 0 : 0, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ee = v[`s${L.i}oe${j}`], pk = v[`s${L.i}og${j}`] === 1 && typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / sl)) : 0.5;
+    const at2 = (t: number, off: number) => T([A[0] + (B[0] - A[0]) * t + nx * off, A[1] + (B[1] - A[1]) * t + ny * off]);
+    if (v[`s${L.i}og${j}`] === 1) { const M = at2(pk, bul);
+      o += `<g class="ss-gapdot"><circle cx="${M[0].toFixed(1)}" cy="${M[1].toFixed(1)}" r="4" class="ss-handle"/></g>` + (lockH ? '' : `<circle cx="${M[0].toFixed(1)}" cy="${M[1].toFixed(1)}" r="8" class="ss-hit" data-ob="${j}"><title>The top of the curve: drag in or out, and along the side</title></circle>`); }
+    if (e2.slope && !lockH) { const S2 = at2(pk, bul - e2.slope);
+      o += `<circle cx="${S2[0].toFixed(1)}" cy="${S2[1].toFixed(1)}" r="3.5" class="ss-slopedot"/><circle cx="${S2[0].toFixed(1)}" cy="${S2[1].toFixed(1)}" r="8" class="ss-hit" data-os="${j}"><title>Slope width ${num(show('len', e2.slope, u))} ${UNITS.len[u]}: drag in or out</title></circle>`; }
+  });
+  OL.corners.forEach((q, j) => { const C = T(q), lab = String.fromCharCode(65 + j);
+    o += `<rect x="${(C[0] - 4.5).toFixed(1)}" y="${(C[1] - 4.5).toFixed(1)}" width="9" height="9" rx="1.5" class="ss-ocorner" style="--lc:${TYPES[L.type].colour}"/>`;
+    o += `<text x="${(C[0] + (C[0] < T([cx, cy])[0] ? -9 : 9)).toFixed(1)}" y="${(C[1] + (C[1] < T([cx, cy])[1] ? -8 : 10)).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${lab}</text>`;
+    if (!lockH) o += `<circle cx="${C[0].toFixed(1)}" cy="${C[1].toFixed(1)}" r="9" class="ss-hit ss-ohit" data-oc="${j}"><title>Corner ${lab}: drag to move, double-tap to remove</title></circle>`; });
+  return o;
+}
+export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, outEdit = false) {
   const f = S.floor!, Hh = 250, pad = 48;   // room around the tank for the measurements
   const pts = f.outer, xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
@@ -19,8 +41,35 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
   const T = (q: P): P => [ox + q[0] * k, oy + q[1] * k];
   const path = (q: P[]) => 'M' + q.map((p) => T(p).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
   const topL = S.layers[Math.min(sel, S.layers.length - 1)] ?? S.layers[S.layers.length - 1];   // the chosen layer (Layer buttons above the drawing)
-  TOPMAP = { T, k };
-  let out = `<path d="${path(f.outer)}" class="sz-outer"/><path d="${path(f.inner)}" fill="${TYPES[topL.type].colour}" opacity=".55" stroke="none"/>`;
+  TOPMAP = { T, k, inv: (sx: number, sy: number): P => [(sx - ox) / k, (sy - oy) / k] };
+  const OL: Outline | null = topL ? outlineOf(f, v, topL.i) : null;
+  // WHAT YOU SEE FROM ABOVE: every small square takes the colour of the layer on top there (blending where a thin
+  // slope runs over the layer below); where there is no substrate you see the bottom glass (blue)
+  const GLASS = '#a9d6ea', hex = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  const fns = layerFns(f, v, S.layers), cols = S.layers.map((Ly) => hex(TYPES[Ly.type].colour)), gl = hex(GLASS);
+  const xs2 = f.inner.map((q) => q[0]), ys2 = f.inner.map((q) => q[1]), X0 = Math.min(...xs2), X1 = Math.max(...xs2), Y0 = Math.min(...ys2), Y1 = Math.max(...ys2), cell = 3.5 / k;
+  let floor = '';
+  for (let y = Y0; y < Y1; y += cell) { let run = '', runX = 0, runW = 0;
+    const flush = () => { if (run) floor += `<rect x="${runX.toFixed(1)}" y="${(oy + y * k).toFixed(1)}" width="${(runW + 0.4).toFixed(1)}" height="${(cell * k + 0.4).toFixed(1)}" fill="${run}"/>`; run = ''; };
+    for (let x = X0; x < X1; x += cell) { const c: P = [x + cell / 2, y + cell / 2]; let rgb = gl;
+      if (inside(c, f.inner)) { let top = -1, th = 0; fns.forEach((fn, kk) => { const t2 = fn ? Math.max(0, fn(c)) : 0; if (t2 > 0.05) { top = kk; th = t2; } });
+        if (top >= 0) { const below = (() => { for (let kk = top - 1; kk >= 0; kk--) { const fn = fns[kk]; if (fn && fn(c) > 0.05) return cols[kk]; } return gl; })(), a = Math.min(1, th / 0.6);
+          rgb = cols[top].map((ch, z) => Math.round(ch * a + below[z] * (1 - a))); } }
+      const colr = `rgb(${rgb.join(',')})`, sx = ox + x * k;
+      if (colr === run) runW = sx + cell * k - runX; else { flush(); run = colr; runX = sx; runW = cell * k; } }
+    flush(); }
+  let out = `<defs><clipPath id="ss-floorclip"><path d="${path(f.inner)}"/></clipPath></defs><path d="${path(f.outer)}" class="sz-outer"/><g clip-path="url(#ss-floorclip)" shape-rendering="crispEdges">${floor}</g>`;
+  if (OL) {   // the chosen layer's own outline: a dashed line, and where its slopes start
+    const pp = (q: P[]) => 'M' + q.map((p2) => T(p2).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
+    out += `<g clip-path="url(#ss-floorclip)">`;
+    const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / OL.corners.length, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / OL.corners.length;
+    OL.edges.forEach((e2) => { if (!e2.slope) return; let d = '';
+      for (let z = e2.from; z <= e2.to; z++) { const a2 = OL.poly[Math.max(e2.from, z - 1) % OL.poly.length], b2 = OL.poly[Math.min(e2.to, z + 1) % OL.poly.length], q = OL.poly[z % OL.poly.length];
+        let nx = b2[1] - a2[1], ny = -(b2[0] - a2[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if ((q[0] - cx) * nx + (q[1] - cy) * ny > 0) { nx = -nx; ny = -ny; }   // inwards
+        const P2 = T([q[0] + nx * e2.slope, q[1] + ny * e2.slope]); d += (d ? 'L' : 'M') + P2[0].toFixed(1) + ' ' + P2[1].toFixed(1); }
+      out += `<path d="${d}" class="ss-slopeline"/>`; });
+    out += `</g><path d="${pp(OL.poly)}" class="ss-outline"/>`;
+  }
   // where the side view looks from: an eye at the edge
   const C: P = [(minx + maxx) / 2, (miny + maxy) / 2], c2 = T(C), a = (view * Math.PI) / 180, dx = Math.sin(a), dy = Math.cos(a);
   let hit = 0;   // how far the wall is from the middle in this direction (screen pixels)
@@ -38,7 +87,8 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
   if (f.shape !== 2) out += `<text x="${fr[0]}" y="${fr[1]}" class="ss-front" text-anchor="middle" dominant-baseline="central">Front</text>`;
   // the chosen layer: depths at its corners; its points along the sides (drag along the side, double-tap = remove),
   // the gaps between them ("20 | 20"); double-tap a side to add a point there
-  const L = S.layers[sel]; if (L && f.shape !== 2 && L.surf === 2) {
+  const L = S.layers[sel]; if (outEdit && L) out += outlineHandles(f, v, L, OL, T, k, u);
+  else if (L && f.shape !== 2 && L.surf === 2) {
     const n = f.keys.length, cx = f.keys.reduce((a2, q) => a2 + q[0], 0) / n, cy = f.keys.reduce((a2, q) => a2 + q[1], 0) / n, edit = !L.lockH && !L.smooth;
     let pts = '', labs = '';
     f.keys.forEach((q, j) => {
@@ -163,7 +213,8 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
     out += `<text x="${(sd.x1 + sd.x2) / 2}" y="${yy + 13}" class="ss-small" text-anchor="middle">${sd.text}</text>`; });
   // the handles (dots) and the edges between them
   const handles: Handle[] = [], edges: Edge[] = [];
-  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lockV) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
+  const covs = S.layers.map((Ly) => coverageOf(outlineOf(f, v, Ly.i)));
+  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lockV || (covs[kk] && covs[kk]!(q) <= 0.02)) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
   const ctr: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
   S.layers.forEach((Ly, kk) => {
     const i = Ly.i;
