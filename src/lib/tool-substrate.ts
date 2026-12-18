@@ -62,15 +62,15 @@ const inside = (q: P, poly: P[]) => {
 };
 
 // ---------- one layer's thickness at a point (cm) ----------
-type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[]; lock: boolean };
-function ctrlPts(f: Floor, v: Values, i: number): { pts: P[]; d: number[] } | null {
+type Layer = { i: number; type: number; surf: number; kg: number; gaps: number; missing: string[]; lock: boolean; smooth: boolean };
+function ctrlPts(f: Floor, v: Values, i: number, mids = true): { pts: P[]; d: number[] } | null {
   const pts: P[] = [], d: number[] = [];
   const n = f.keys.length;
   for (let j = 0; j < n; j++) {
     const dj = v[`s${i}p${j}`]; if (!has0(dj)) return null;
     pts.push(f.keys[j]); d.push(dj!);
     const mj = v[`s${i}m${j}`];
-    if (has0(mj)) { const a = f.keys[j], b = f.keys[(j + 1) % n]; pts.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); d.push(mj!); }
+    if (mids && has0(mj)) { const a = f.keys[j], b = f.keys[(j + 1) % n]; pts.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); d.push(mj!); }
   }
   return { pts, d };
 }
@@ -88,7 +88,10 @@ function thicknessFn(f: Floor, v: Values, L: Layer): ((q: P) => number) | null {
     return (q) => { const t = ((q[0] * f.dir[0] + q[1] * f.dir[1]) - f.lo) / (f.hi - f.lo || 1); return bk! + (fr! - bk!) * Math.min(1, Math.max(0, t)); };
   }
   // own shape: straight lines between the points; inside, triangles towards the middle (the average depth)
-  const cp = ctrlPts(f, v, i); if (!cp) return null;
+  const cp = ctrlPts(f, v, i, !L.smooth); if (!cp) return null;
+  return interp(cp);
+}
+function interp(cp: { pts: P[]; d: number[] }): (q: P) => number {
   const m = cp.pts.length, cx = cp.pts.reduce((a, q) => a + q[0], 0) / m, cy = cp.pts.reduce((a, q) => a + q[1], 0) / m, cd = cp.d.reduce((a, x) => a + x, 0) / m;
   return (q) => {
     let best = cd, bestErr = Infinity;
@@ -104,6 +107,51 @@ function thicknessFn(f: Floor, v: Values, L: Layer): ((q: P) => number) | null {
   };
 }
 
+// ---------- all layers together: a SMOOTH TOP layer is straight on top, its bottom follows the layer below ----------
+export const RAISED: { layer: number; text: string }[] = [];   // the edges a smooth top had to raise (for the notes)
+function layerFns(f: Floor, v: Values, Ls: Layer[]): (((q: P) => number) | null)[] {
+  RAISED.length = 0;
+  const raw = Ls.map((Ly) => thicknessFn(f, v, Ly)), out: (((q: P) => number) | null)[] = [];
+  const below = (k: number) => (q: P) => { let z = 0; for (let j = 0; j < k; j++) { const fn = out[j]; if (fn) z += Math.max(0, fn(q)); } return z; };
+  const highest = (b: (q: P) => number) => {   // the highest point of the layers below (a quick grid)
+    const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 50;
+    let top = 0; for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) if (inside([x, y], f.inner)) top = Math.max(top, b([x, y]));
+    f.inner.forEach((q) => (top = Math.max(top, b(q)))); return top; };
+  Ls.forEach((Ly, k) => {
+    const fn = raw[k]; if (!fn || !Ly.smooth) { out.push(fn); return; }
+    const b = below(k), i = Ly.i, s = Ly.surf, ctr: P = f.shape === 2 ? [0, 0] : [f.inner.reduce((a, q) => a + q[0], 0) / f.inner.length, f.inner.reduce((a, q) => a + q[1], 0) / f.inner.length];
+    let top: (q: P) => number;
+    if (s === 0) { const lvl = highest(b) + v[`s${i}d`]!; top = () => lvl; }   // flat: level, the depth counted from the highest point below
+    else if (f.shape === 2 && s === 1) {   // cylinder, centre / wall: a straight cone from the centre to the wall
+      const ring = Array.from({ length: 16 }, (_, j) => b([Math.cos(j * Math.PI / 8) * f.R! * 0.98, Math.sin(j * Math.PI / 8) * f.R! * 0.98])).reduce((a, x) => a + x, 0) / 16;
+      const tc = b([0, 0]) + v[`s${i}c`]!, tw = ring + v[`s${i}w`]!;
+      top = (q) => tw + (tc - tw) * Math.max(0, 1 - Math.hypot(q[0], q[1]) / f.R!);
+    } else if (s === 1 || f.shape === 2) {   // even slope (and cylinder back / front): a straight slope from the back to the front
+      const dir: P = f.shape === 2 ? [0, 1] : f.dir, pr = (q: P) => q[0] * dir[0] + q[1] * dir[1], lo = f.shape === 2 ? -f.R! : f.lo, hi = f.shape === 2 ? f.R! : f.hi, c = pr(ctr);
+      const tb = b([ctr[0] + dir[0] * (lo - c) * 0.98, ctr[1] + dir[1] * (lo - c) * 0.98]) + v[`s${i}b`]!, tf = b([ctr[0] + dir[0] * (hi - c) * 0.98, ctr[1] + dir[1] * (hi - c) * 0.98]) + v[`s${i}f`]!;
+      top = (q) => { const t = (pr(q) - lo) / (hi - lo || 1); return tb + (tf - tb) * Math.min(1, Math.max(0, t)); };
+    } else {   // own shape: the top at each corner = the layer below there + the depth; straight edges between the corners
+      const cp = ctrlPts(f, v, i, false)!, n = cp.pts.length, inn = (q: P): P => [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97];
+      const T = cp.pts.map((q, j) => b(inn(q)) + cp.d[j]);
+      // a hill of the layer below that reaches an edge RAISES THE WHOLE EDGE (both its corners), so the edge stays straight (0 cm over the hill)
+      for (let pass = 0; pass < 3; pass++) for (let j = 0; j < n; j++) {
+        const a = cp.pts[j], c2 = cp.pts[(j + 1) % n]; let need = 0;
+        for (let t = 0.02; t < 1; t += 0.02) { const q = inn([a[0] + (c2[0] - a[0]) * t, a[1] + (c2[1] - a[1]) * t]); need = Math.max(need, b(q) - (T[j] + (T[(j + 1) % n] - T[j]) * t)); }
+        if (need > 0.01) { T[j] += need; T[(j + 1) % n] += need;
+          const tx = `${f.names[j].toLowerCase()} to ${f.names[(j + 1) % n].toLowerCase()}`; if (!RAISED.some((r) => r.layer === k && r.text === tx)) RAISED.push({ layer: k, text: tx }); }
+      }
+      top = interp({ pts: cp.pts, d: T });
+    }
+    if (s !== 0 && !(f.shape !== 2 && s === 2)) {   // a straight slope or cone: a hill below that reaches it raises the whole surface
+      const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 40;
+      let need = 0; for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) if (inside([x, y], f.inner)) need = Math.max(need, b([x, y]) - top([x, y]));
+      if (need > 0.01) { const t0 = top; top = (q) => t0(q) + need; RAISED.push({ layer: k, text: 'the whole surface' }); }
+    }
+    out.push((q) => Math.max(0, top(q) - b(q)));
+  });
+  return out;
+}
+
 // ---------- the calculation ----------
 export type Sub = {
   tankOk: boolean; floor: Floor | null; layers: (Layer & { litres?: number; dry?: number; wet?: number; maxTop?: number })[];
@@ -111,7 +159,7 @@ export type Sub = {
 };
 // the highest point of all layers together (above the floor glass), on a quick grid: used while dragging
 function topOf(v: Values, f: Floor): number {
-  const Ls = layersOf(v), fns = Ls.map((Ly) => thicknessFn(f, v, Ly));
+  const Ls = layersOf(v), fns = layerFns(f, v, Ls);
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = Math.max(x1 - x0, y1 - y0) / 70;
   let top = 0;
@@ -125,7 +173,7 @@ export function layersOf(v: Values): Layer[] {
   const n = Math.max(1, Math.round(v.sN ?? 1));
   return Array.from({ length: n }, (_, i) => {
     const type = Math.min(OTHER, Math.max(0, Math.round(v[`s${i}t`] ?? 0))), T = TYPES[type];
-    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [], lock: v[`s${i}x`] === 1 };   // s{i}x = 1: the layer is locked (keeps its shape)
+    return { i, type, surf: Math.round(v[`s${i}s`] ?? 0), kg: type === OTHER && ok(v[`s${i}k`]) ? v[`s${i}k`]! : T.kg, gaps: T.gaps, missing: [], lock: v[`s${i}x`] === 1, smooth: i > 0 && v[`s${i}g`] === 1 };   // s{i}g = 1: smooth top (not on layer 1: the glass is flat)   // s{i}x = 1: the layer is locked (keeps its shape)
   });
 }
 export function subCalc(v: Values, u: Unit = 'm'): Sub {
@@ -139,17 +187,18 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
     const fn = thicknessFn(f, v, L); if (!fn) L.missing.push('its depth');
     return fn;
   });
+  const stacked = layerFns(f, v, S.layers); stacked.forEach((fn, k) => (fns[k] = fn));
   S.layers.forEach((L) => { if (L.missing.length) S.missing.push(`layer ${L.i + 1} (${L.missing.join(' and ')})`); });
   if (S.missing.length) return S;
   // the grid: about 40 000 small squares over the floor inside the glass
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const cell = Math.max(0.2, Math.sqrt(((x1 - x0) * (y1 - y0)) / 40000));
-  const vol = S.layers.map(() => 0), top = S.layers.map(() => 0);
+  const vol = S.layers.map(() => 0), top = S.layers.map(() => 0), bare = S.layers.map(() => 0); let cells = 0;
   for (let x = x0 + cell / 2; x < x1; x += cell) for (let y = y0 + cell / 2; y < y1; y += cell) {
     if (!inside([x, y], f.inner)) continue;
-    let z = 0;
-    fns.forEach((fn, k) => { const th = Math.max(0, fn!([x, y])); vol[k] += th * cell * cell; z += th; top[k] = Math.max(top[k], z); });
+    let z = 0; cells++;
+    fns.forEach((fn, k) => { const th = Math.max(0, fn!([x, y])); vol[k] += th * cell * cell; z += th; top[k] = Math.max(top[k], z); if (S.layers[k].smooth && th <= 0) bare[k]++; });
   }
   let L = 0, dry = 0, wet = 0, solid = 0;
   S.layers.forEach((ly, k) => {
@@ -166,6 +215,8 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
     S.error = `This is an aquarium, not a flower pot: the substrate would stick out of the tank. All layers together can be at most ${num(show('len', inH, u))} ${UNITS.len[u]} high (the "Height" minus the "Bottom glass").`;
   } else
   if (S.hw !== undefined && maxTop > S.hw) S.error = `The substrate reaches higher than the water. Even plants need their heads above the soil: the substrate can be at most ${num(show('len', S.hw, u))} ${UNITS.len[u]} high.`;
+  const raised = [...RAISED];
+  S.layers.forEach((ly, k) => { const r = raised.filter((x) => x.layer === k).map((x) => x.text); if (r.length) S.notes.push(`! Layer ${k + 1}: a hill of layer ${k} reaches the smooth top, so ${r[0] === 'the whole surface' ? 'the whole top was' : `the edge${r.length > 1 ? 's' : ''} from ${r.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${r.length > 1 ? 'were' : 'was'}`} raised to go over it.`); });
   S.notes.push('The weights and the water in the gaps are averages for each type, so all results are "about".');
   return S;
 }
@@ -205,7 +256,7 @@ function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit) {
     f.keys.forEach((q, j) => {
       const p = T(q), d = v[`s${L.i}p${j}`];
       out += `<circle cx="${p[0]}" cy="${p[1]}" r="4" class="ss-pt"/><text x="${p[0]}" y="${p[1] - 9}" class="sz-lab" text-anchor="middle">${has0(d) ? `${num(show('len', d!, u))} ${UNITS.len[u]}` : '?'}</text>`;
-      const m = v[`s${L.i}m${j}`]; if (has0(m)) { const b = f.keys[(j + 1) % f.keys.length], mp = T([(q[0] + b[0]) / 2, (q[1] + b[1]) / 2]); out += `<circle cx="${mp[0]}" cy="${mp[1]}" r="3" class="ss-pt"/><text x="${mp[0]}" y="${mp[1] - 8}" class="sz-lab" text-anchor="middle">${num(show('len', m!, u))} ${UNITS.len[u]}</text>`; }
+      const m = v[`s${L.i}m${j}`]; if (!L.smooth && has0(m)) { const b = f.keys[(j + 1) % f.keys.length], mp = T([(q[0] + b[0]) / 2, (q[1] + b[1]) / 2]); out += `<circle cx="${mp[0]}" cy="${mp[1]}" r="3" class="ss-pt"/><text x="${mp[0]}" y="${mp[1] - 8}" class="sz-lab" text-anchor="middle">${num(show('len', m!, u))} ${UNITS.len[u]}</text>`; }
     });
   }
   return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from above"><defs><marker id="ss-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="ss-arrhead"/></marker></defs>${out}</svg>`;
@@ -231,7 +282,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   const near = S.layers.map(() => new Array(bins + 1).fill(-1)), nearD = new Array(bins + 1).fill(-Infinity);
   const toward: P = [Math.sin(a), Math.cos(a)];   // from the tank towards the viewer
   // a layer still missing a depth counts as 0 and is not drawn (the finished layers always show)
-  const fns = S.layers.map((Ly) => thicknessFn(f, v, Ly)), done = fns.map(Boolean);
+  const fns = layerFns(f, v, S.layers), done = fns.map(Boolean);
   const zAt = (q: P, kk: number) => { let z = gB; for (let j = 0; j <= kk; j++) z += fns[j] ? Math.max(0, fns[j]!(q)) : 0; return z; };
   let maxTop = gB;
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);
@@ -314,7 +365,7 @@ function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       f.keys.forEach((q, j) => {
         const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97];
         ring.push({ h: at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi });
-        if (has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
+        if (!Ly.smooth && has0(v[`s${i}m${j}`])) { const b = f.keys[(j + 1) % n], mq: P = [ctr[0] + ((q[0] + b[0]) / 2 - ctr[0]) * 0.97, ctr[1] + ((q[1] + b[1]) / 2 - ctr[1]) * 0.97]; ring.push({ h: at(mq, kk, [`s${i}m${j}`], `Layer ${kk + 1}: between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % n].toLowerCase()}`), key: `s${i}m${j}`, name: `the point between`, q: mq }); }
       });
       ring.forEach((r, j) => { const r2 = ring[(j + 1) % ring.length];
         // only the edges you can actually see: the wall they run along faces you (not the back walls, not walls seen edge-on)
@@ -362,16 +413,17 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const layerHtml = layers.map((L) => {
     const i = L.i;
     let depth = '';
-    if (L.surf === 0) depth = field(`s${i}d`, 'Depth');
+    if (L.surf === 0) depth = field(`s${i}d`, L.smooth ? 'Depth at the highest point below' : 'Depth');
     else if (cyl && L.surf === 1) depth = field(`s${i}w`, 'Depth at the wall') + field(`s${i}c`, 'Depth in the centre');
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, 'Depth at the back') + field(`s${i}f`, 'Depth at the front');
-    else if (f) depth = f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('') + `<details class="ss-mids"><summary>Depths between two corners (optional)</summary><div class="tl-in">${f.keys.map((_, j) => field(`s${i}m${j}`, `Between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % f.keys.length].toLowerCase()}`, 'len', false)).join('')}</div></details>`;
+    else if (f) depth = f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('') + (L.smooth ? '' : `<details class="ss-mids"><summary>Depths between two corners (optional)</summary><div class="tl-in">${f.keys.map((_, j) => field(`s${i}m${j}`, `Between ${f.names[j].toLowerCase()} and ${f.names[(j + 1) % f.keys.length].toLowerCase()}`, 'len', false)).join('')}</div></details>`);
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
     return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
         <span class="sz-tools"><button type="button" class="sz-ic" data-lup="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move layer ${i + 1} down">↓</button><button type="button" class="sz-ic" data-ldown="${i}" ${i === layers.length - 1 ? 'disabled' : ''} aria-label="Move layer ${i + 1} up">↑</button><button type="button" class="sz-ic ss-lock" data-llock="${i}" aria-pressed="${L.lock}" aria-label="${L.lock ? 'Unlock' : 'Lock'} layer ${i + 1}" title="${L.lock ? 'Locked: keeps its shape. Click to unlock.' : 'Lock this layer (it keeps its shape)'}">${L.lock ? LOCK : OPEN}</button><button type="button" class="sz-ic sz-x" data-ldel="${i}" ${layers.length <= 1 ? 'disabled' : ''} aria-label="Remove layer ${i + 1}">×</button></span></header>
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lock ? 'disabled' : ''}>${s}</button>`).join('')}</div>
+      ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lock ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(straight on top; the bottom follows layer ${i})</small></button>` : ''}
       <div class="tl-in">${L.lock ? depth.replace(/<input /g, '<input readonly ') : depth}</div>${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
@@ -435,6 +487,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelector('[data-ladd]')!.addEventListener('click', () => { v.sN = n + 1; SEL = n; rebuild(); });
   box.querySelectorAll<HTMLButtonElement>('[data-lup]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.lup!; moveLayer(i, i - 1); rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldown]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldown!; moveLayer(i, i + 1); rebuild(); }));
+  box.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.smooth!; if (v[`s${i}g`] === 1) delete v[`s${i}g`]; else v[`s${i}g`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-llock]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.llock!; if (v[`s${i}x`] === 1) delete v[`s${i}x`]; else v[`s${i}x`] = 1; SEL = i; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldel]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldel!; KEYS(i).forEach((k) => delete v[k]); for (let k = i + 1; k < n; k++) moveLayer(k, k - 1); v.sN = n - 1; SEL = 0; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.addEventListener('click', () => { VIEW = +b.dataset.view!; update(); }));

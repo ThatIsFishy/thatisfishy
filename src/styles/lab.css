@@ -400,3 +400,12 @@ html.ps-open { overflow: hidden; }
 .lab svg .ss-tlock:hover .ss-tlock-body, .lab svg .ss-tlock:hover .ss-tlock-arc, .lab svg .ss-tlock:focus-visible .ss-tlock-body { stroke: var(--water); }
 .lab svg .ss-tlock-on .ss-tlock-body { fill: var(--water); stroke: var(--water); }
 .lab svg .ss-tlock-on .ss-tlock-arc { stroke: var(--water); }
+/* Substrate: smooth top switch */
+.lab .ss-smooth { display: flex; align-items: center; gap: .55rem; margin: .55rem 0 .2rem; padding: 0; border: 0; background: none; font: 600 .92rem var(--body, inherit); color: var(--ink); cursor: pointer; text-align: left; }
+.lab .ss-smooth small { font-weight: 400; color: var(--muted, inherit); opacity: .8; }
+.lab .ss-sw { flex: none; position: relative; width: 2.3rem; height: 1.3rem; border-radius: 1rem; background: var(--line); transition: background .15s; }
+.lab .ss-sw::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: left .15s; }
+.lab .ss-smooth[aria-checked="true"] .ss-sw { background: var(--water); }
+.lab .ss-smooth[aria-checked="true"] .ss-sw::after { left: 1.15rem; }
+.lab .ss-smooth:disabled { opacity: .5; cursor: default; }
+.lab .ss-smooth:focus-visible .ss-sw { outline: 2px solid var(--water); outline-offset: 2px; }
