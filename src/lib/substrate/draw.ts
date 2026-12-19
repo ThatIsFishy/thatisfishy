@@ -1,7 +1,7 @@
 // Substrate: the DRAWINGS (seen from above, seen from the side) and what can be grabbed in them.
 import { UNITS, show, num, type Values, type Unit } from '../tools';
 import { type P } from '../tool-size';
-import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline } from './model';
+import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline, thicknessFn } from './model';
 
 // ---------- drawings ----------
 export let TOPMAP: { T: (q: P) => P; k: number; inv: (sx: number, sy: number) => P } | null = null;   // the top view's scale (for dragging there; set by topSvg)
@@ -16,7 +16,8 @@ function outlineHandles(f: Sub['floor'] & object, v: Values, L: Layer, OL: Outli
   const lockH = L.lockH, n = OL.corners.length; let o = '';
   const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / n;
   OL.edges.forEach((e2, j) => { const A = OL.corners[e2.a], B = OL.corners[e2.b], TA = T(A), TB = T(B);
-    if (!lockH) o += `<line x1="${TA[0].toFixed(1)}" y1="${TA[1].toFixed(1)}" x2="${TB[0].toFixed(1)}" y2="${TB[1].toFixed(1)}" class="ss-tedge" data-oe="${j}"><title>Side ${String.fromCharCode(65 + e2.a)}–${String.fromCharCode(65 + e2.b)}: drag to move it, double-tap to add a corner</title></line>`;
+    // the grab line follows the side, also when it is curved
+    if (!lockH) o += `<path d="M${Array.from({ length: e2.to - e2.from + 1 }, (_, z) => T(OL.poly[(e2.from + z) % OL.poly.length]).map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-tedge" fill="none" data-oe="${j}"><title>Side ${String.fromCharCode(65 + e2.a)}–${String.fromCharCode(65 + e2.b)}: drag to move it, double-tap to add a corner</title></path>`;
     let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
     const bul = v[`s${L.i}og${j}`] === 1 ? v[`s${L.i}ob${j}`] ?? 0 : 0, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ee = v[`s${L.i}oe${j}`], pk = v[`s${L.i}og${j}`] === 1 && typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / sl)) : 0.5;
     const at2 = (t: number, off: number) => T([A[0] + (B[0] - A[0]) * t + nx * off, A[1] + (B[1] - A[1]) * t + ny * off]);
@@ -182,7 +183,11 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
     return `<path d="M${p[0][0]} ${Y(gB)}L${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}L${p[p.length - 1][0]} ${Y(gB)}Z" fill="${TYPES[S.layers[kk].type].colour}" class="${cls}"${grab ? ` data-drag="${kk}"` : ''}>${grab ? `<title>Layer ${kk + 1}: drag to move the whole layer</title>` : ''}</path>`; };
   for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(tops[kk], kk, 'ss-layer ss-behind', false);
   for (let kk = S.layers.length - 1; kk >= 0; kk--) out += band(near[kk], kk, S.layers[kk].lockV ? 'ss-layer' : 'ss-layer ss-grab', !S.layers[kk].lockV);
-  for (let kk = S.layers.length - 1; kk >= 0; kk--) { const p = prof(near[kk]); if (p.length > 1) out += `<path d="M${p.map((q) => q.map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-topline"/>`; }
+  // the line on top of each layer: only where that layer really lies (not where it is 0 cm and the layer below shows)
+  for (let kk = S.layers.length - 1; kk >= 0; kk--) { let seg: string[] = [];
+    const flush = () => { if (seg.length > 1) out += `<path d="M${seg.join('L')}" class="ss-topline"/>`; seg = []; };
+    near[kk].forEach((z, b) => { const lo = kk ? near[kk - 1][b] : gB; if (z < 0 || z - (lo < 0 ? gB : lo) < 0.05) { flush(); return; } seg.push(`${X(uMin + ((uMax - uMin) * b) / bins).toFixed(1)} ${Y(z).toFixed(1)}`); });
+    flush(); }
   // the thickness of every layer at both ends of the view (the unit on the top label)
   const tlabels: { y: number; text: string }[][] = [[], []];   // [left end, right end], from the bottom layer up
   S.layers.forEach((Ly, kk) => {
@@ -217,7 +222,9 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   // the handles (dots) and the edges between them
   const handles: Handle[] = [], edges: Edge[] = [];
   const covs = S.layers.map((Ly) => coverageOf(outlineOf(f, v, Ly.i)));
-  const at = (q: P, kk: number, keys: string[], label: string) => { if (!fns[kk] || S.layers[kk].lockV || (covs[kk] && covs[kk]!(q) <= 0.02)) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(zAt(q, kk)) }); return handles.length - 1; };
+  const raws = S.layers.map((Ly) => thicknessFn(f, v, Ly));   // a layer's own surface, also at the very edge of its outline
+  const rawZ = (q: P, kk: number) => { const t = Math.max(0, raws[kk]?.(q) ?? 0); return S.layers[kk].smooth ? Math.max(zAt(q, kk - 1), gB + t) : zAt(q, kk - 1) + t; };
+  const at = (q: P, kk: number, keys: string[], label: string, raw = false) => { if (!fns[kk] || S.layers[kk].lockV || (!raw && covs[kk] && covs[kk]!(q) <= 0.02)) return -1; const uu = q[0] * ax[0] + q[1] * ax[1]; handles.push({ layer: kk, keys, label, x: X(uu), y: Y(raw ? rawZ(q, kk) : zAt(q, kk)) }); return handles.length - 1; };
   const ctr: P = [f.inner.reduce((s2, q) => s2 + q[0], 0) / f.inner.length, f.inner.reduce((s2, q) => s2 + q[1], 0) / f.inner.length];
   S.layers.forEach((Ly, kk) => {
     const i = Ly.i;
@@ -230,6 +237,19 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       const pr = (q: P) => q[0] * f.dir[0] + q[1] * f.dir[1], c = pr(ctr);
       at([ctr[0] + f.dir[0] * (f.lo - c) * 0.98, ctr[1] + f.dir[1] * (f.lo - c) * 0.98], kk, [`s${i}b`], `Layer ${kk + 1}: depth at the back`);
       at([ctr[0] + f.dir[0] * (f.hi - c) * 0.98, ctr[1] + f.dir[1] * (f.hi - c) * 0.98], kk, [`s${i}f`], `Layer ${kk + 1}: depth at the front`);
+    }
+    const OLk = Ly.surf === 2 ? outlineOf(f, v, i) : null;
+    if (OLk && OLk.pd) {   // OWN SHAPE + OUTLINE: the dots sit on the outline's corners (they move with it)
+      const m = OLk.corners.length, oc: P = [OLk.corners.reduce((a2, q) => a2 + q[0], 0) / m, OLk.corners.reduce((a2, q) => a2 + q[1], 0) / m], ring: { h: number; key: string; name: string; q: P }[] = [];
+      const faces = OLk.corners.map((q, j) => { const r2 = OLk.corners[(j + 1) % m]; let nx = r2[1] - q[1], ny = -(r2[0] - q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        if (((q[0] + r2[0]) / 2 - oc[0]) * nx + ((q[1] + r2[1]) / 2 - oc[1]) * ny < 0) { nx = -nx; ny = -ny; } return nx * toward[0] + ny * toward[1] > 0.08; });
+      const front2 = near[0].map((_, b) => Math.max(...near.map((a2) => a2[b])));
+      const sticks = (q: P) => { const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); const fz = front2[Math.max(0, Math.min(bins, b))]; return fz >= 0 && Y(rawZ(q, kk)) < Y(fz) - 5; };
+      OLk.corners.forEach((q, j) => { const d = Math.hypot(q[0] - oc[0], q[1] - oc[1]) || 1, qi: P = [q[0] + (oc[0] - q[0]) * Math.min(0.5, 0.3 / d), q[1] + (oc[1] - q[1]) * Math.min(0.5, 0.3 / d)];
+        const nm = `corner ${String.fromCharCode(65 + j)}`, seen = faces[j] || faces[(j + m - 1) % m] || sticks(qi);
+        ring.push({ h: seen ? at(qi, kk, [`s${i}od${j}`], `Layer ${kk + 1}: ${nm}`, true) : -1, key: `s${i}od${j}`, name: nm, q: qi }); });
+      ring.forEach((r, j) => { const r2 = ring[(j + 1) % m]; if (faces[j] && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h }); });
+      return;
     }
     if (Ly.surf === 2) {
       const n = f.keys.length, ring: { h: number; key: string; name: string; q: P; j?: number }[] = [];

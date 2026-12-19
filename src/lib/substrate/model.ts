@@ -84,6 +84,9 @@ export function setSide(v: Values, i: number, j: number, at: number[], d: number
 // the old single middle point (s{i}m{j}) becomes 1 point in the middle of its side
 export function migrate(v: Values, f: Floor) {
   const n = Math.max(1, Math.round(v.sN ?? 1));
+  for (let i = 0; i < n; i++) { if (Math.round(v[`s${i}s`] ?? 0) !== 2 || f.shape === 2) continue; const O = readOutline(v, i); if (O.corners.length < 3 || O.depths.every((x) => typeof x === 'number')) continue;
+    const L0 = layersOf(v)[i], vv = { ...v }; delete vv[`s${i}oN`]; const fn = L0 ? thicknessFn(f, vv, L0) : null;   // the surface as it was (from the tank's corners)
+    if (fn) O.corners.forEach((q, k) => { if (typeof O.depths[k] !== 'number') v[`s${i}od${k}`] = Math.round(Math.max(0, fn(q)) * 10) / 10; }); }
   for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { if (v[`s${i}a${j}c`] === undefined) return; const was = v[`s${i}a${j}c`] === 1; delete v[`s${i}a${j}c`];   // the old per-side Curved switch: its gaps become Calm
     if (was) for (let g = 0; g <= Math.round(v[`s${i}a${j}N`] ?? 0); g++) if (!v[`s${i}a${j}g${g}`]) v[`s${i}a${j}g${g}`] = 3; });
   // calm (3) / hill (1) / valley (2) became one Curve with a signed height
@@ -146,6 +149,7 @@ export function ctrlPts(f: Floor, v: Values, i: number, mids = true): { pts: P[]
 }
 export function thicknessFn(f: Floor, v: Values, L: Layer): ((q: P) => number) | null {
   const i = L.i, s = L.surf;
+  if (s === 2 && f.shape !== 2) { const O = outlineOf(f, v, i); if (O) return O.pd ? interp({ pts: O.poly, d: O.pd }) : null; }   // OWN SHAPE + OUTLINE: the depths sit on the outline's corners (they move with it)
   if (f.shape === 2) {   // cylinder
     if (s === 0) { const d = v[`s${i}d`]; return has0(d) ? () => d! : null; }
     if (s === 1) { const c = v[`s${i}c`], w = v[`s${i}w`]; if (!has0(c) || !has0(w)) return null; return (q) => w! + (c! - w!) * Math.max(0, 1 - Math.hypot(q[0], q[1]) / f.R!); }
@@ -190,12 +194,13 @@ export function interp(cp: { pts: P[]; d: number[] }): (q: P) => number {
 // its top is (cm from corner k; empty = the middle);
 // s{i}oc{k} = 1 slope (else a cliff), s{i}os{k} = the slope width (cm). The layer is 0 outside its outline and runs
 // down to 0 across a slope band inside the outline. An edge on (or outside) the tank wall needs no slope.
-export type Outline = { corners: P[]; poly: P[]; edges: { a: number; b: number; from: number; to: number; slope: number; glass: boolean }[] };
+export type Outline = { corners: P[]; poly: P[]; pd: number[] | null; edges: { a: number; b: number; from: number; to: number; slope: number; glass: boolean }[] };
 export function outlineOf(f: Floor, v: Values, i: number): Outline | null {
   const n = Math.round(v[`s${i}oN`] ?? 0); if (n < 3) return null;
   const corners: P[] = []; for (let k = 0; k < n; k++) { const x = v[`s${i}ox${k}`], y = v[`s${i}oy${k}`]; if (typeof x !== 'number' || typeof y !== 'number') return null; corners.push([x, y]); }
   let cx = 0, cy = 0; corners.forEach((q) => { cx += q[0] / n; cy += q[1] / n; });
-  const poly: P[] = [], edges: Outline['edges'] = [];
+  const od = corners.map((_, k) => v[`s${i}od${k}`]), hasD = od.every((x) => typeof x === 'number' && x >= 0);   // depths at the outline corners (s{i}od{k})
+  const poly: P[] = [], pd: number[] = [], edges: Outline['edges'] = [];
   corners.forEach((a, k) => {
     const b = corners[(k + 1) % n], from = poly.length, bulge = v[`s${i}og${k}`] === 1 ? v[`s${i}ob${k}`] ?? 0 : 0, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const ee = v[`s${i}oe${k}`], pk = typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / len)) : 0.5;   // where the top of the curve is (0..1)
@@ -203,12 +208,12 @@ export function outlineOf(f: Floor, v: Values, i: number): Outline | null {
     let nx = b[1] - a[1], ny = -(b[0] - a[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
     if (((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }   // outwards
     const steps = bulge ? 24 : 1;
-    for (let q = 0; q < steps; q++) { const t = q / steps, bw = bulge * bowAt(t); poly.push([a[0] + (b[0] - a[0]) * t + nx * bw, a[1] + (b[1] - a[1]) * t + ny * bw]); }
+    for (let q = 0; q < steps; q++) { const t = q / steps, bw = bulge * bowAt(t); poly.push([a[0] + (b[0] - a[0]) * t + nx * bw, a[1] + (b[1] - a[1]) * t + ny * bw]); if (hasD) pd.push(od[k]! + (od[(k + 1) % n]! - od[k]!) * t); }
     const mid: P = [a[0] + (b[0] - a[0]) * pk + nx * bulge * 0.98, a[1] + (b[1] - a[1]) * pk + ny * bulge * 0.98];
     const glass = !inside(mid, f.inner) || f.inner.some((p0, z) => { const p1 = f.inner[(z + 1) % f.inner.length]; return segDist(mid, p0, p1) < 0.6; });
     edges.push({ a: k, b: (k + 1) % n, from, to: from + steps, slope: !glass && v[`s${i}oc${k}`] === 1 ? Math.max(0.1, v[`s${i}os${k}`] ?? 3) : 0, glass });
   });
-  return { corners, poly, edges };
+  return { corners, poly, pd: hasD ? pd : null, edges };
 }
 export const segDist = (q: P, a: P, b: P) => { const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1e-9, t = Math.min(1, Math.max(0, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / L2)); return Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ey * t); };
 export function coverageOf(o: Outline | null): ((q: P) => number) | null {   // 1 = full layer, 0 = none
@@ -224,17 +229,52 @@ export function coverageOf(o: Outline | null): ((q: P) => number) | null {   // 
 }
 // read / write a layer's outline as corners + one set of side settings per side (corner k → k+1)
 export type OSide = { g?: number; b?: number; e?: number; c?: number; s?: number };
-export function readOutline(v: Values, i: number): { corners: P[]; sides: OSide[] } {
-  const n = Math.round(v[`s${i}oN`] ?? 0), corners: P[] = [], sides: OSide[] = [];
-  for (let k = 0; k < n; k++) { corners.push([v[`s${i}ox${k}`] ?? 0, v[`s${i}oy${k}`] ?? 0]); sides.push({ g: v[`s${i}og${k}`], b: v[`s${i}ob${k}`], e: v[`s${i}oe${k}`], c: v[`s${i}oc${k}`], s: v[`s${i}os${k}`] }); }
-  return { corners, sides };
+export function readOutline(v: Values, i: number): { corners: P[]; sides: OSide[]; depths: (number | undefined)[] } {
+  const n = Math.round(v[`s${i}oN`] ?? 0), corners: P[] = [], sides: OSide[] = [], depths: (number | undefined)[] = [];
+  for (let k = 0; k < n; k++) { corners.push([v[`s${i}ox${k}`] ?? 0, v[`s${i}oy${k}`] ?? 0]); sides.push({ g: v[`s${i}og${k}`], b: v[`s${i}ob${k}`], e: v[`s${i}oe${k}`], c: v[`s${i}oc${k}`], s: v[`s${i}os${k}`] }); depths.push(v[`s${i}od${k}`]); }
+  return { corners, sides, depths };
 }
-export function setOutline(v: Values, i: number, corners: P[] | null, sides: OSide[] = []) {
-  Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}o([xygbecs]\\d+|N)$`).test(k)) delete v[k]; });
+export function setOutline(v: Values, i: number, corners: P[] | null, sides: OSide[] = [], depths: (number | undefined)[] = []) {
+  Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}o([xygbecsd]\\d+|N)$`).test(k)) delete v[k]; });
   if (!corners) return;   // null = the whole floor again
   v[`s${i}oN`] = corners.length;
   corners.forEach((q, k) => { v[`s${i}ox${k}`] = Math.round(q[0] * 10) / 10; v[`s${i}oy${k}`] = Math.round(q[1] * 10) / 10; const sd = sides[k] ?? {};
-    if (sd.g === 1) { v[`s${i}og${k}`] = 1; v[`s${i}ob${k}`] = sd.b ?? 0; if (typeof sd.e === 'number') v[`s${i}oe${k}`] = Math.round(sd.e * 10) / 10; } if (sd.c === 1) { v[`s${i}oc${k}`] = 1; v[`s${i}os${k}`] = sd.s ?? 3; } });
+    if (sd.g === 1) { v[`s${i}og${k}`] = 1; v[`s${i}ob${k}`] = sd.b ?? 0; if (typeof sd.e === 'number') v[`s${i}oe${k}`] = Math.round(sd.e * 10) / 10; } if (sd.c === 1) { v[`s${i}oc${k}`] = 1; v[`s${i}os${k}`] = sd.s ?? 3; }
+    if (typeof depths[k] === 'number') v[`s${i}od${k}`] = Math.round(depths[k]! * 10) / 10; });
+}
+// MATCH: which other layers have a side that faces this side (nearly parallel, close by), and copying that side exactly
+const sideOf = (O: { corners: P[] }, k: number) => { const a = O.corners[k], b = O.corners[(k + 1) % O.corners.length]; return { a, b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as P, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }; };
+export function matchCandidates(f: Floor, v: Values, i: number, k: number): { j: number; kk: number; dist: number }[] {
+  const O = readOutline(v, i); if (O.corners.length < 3) return []; const me = sideOf(O, k), out: { j: number; kk: number; dist: number }[] = [];
+  const n = Math.max(1, Math.round(v.sN ?? 1));
+  for (let j = 0; j < n; j++) { if (j === i) continue; const P2 = readOutline(v, j); if (P2.corners.length < 3) continue;
+    let best: { j: number; kk: number; dist: number } | null = null;
+    P2.corners.forEach((_, kk) => { const o = sideOf(P2, kk), cos = Math.abs(((me.b[0] - me.a[0]) * (o.b[0] - o.a[0]) + (me.b[1] - me.a[1]) * (o.b[1] - o.a[1])) / ((me.len * o.len) || 1)), dist = Math.hypot(me.mid[0] - o.mid[0], me.mid[1] - o.mid[1]);
+      if (cos >= Math.cos(Math.PI / 6) && dist <= 10 && (!best || dist < best.dist)) best = { j, kk, dist }; });
+    if (best) out.push(best); }
+  return out;
+}
+const crosses = (pts: P[]) => { const n = pts.length, X = (a: P, b: P, c: P) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (let x = 0; x < n; x++) for (let y = x + 2; y < n; y++) { if (x === 0 && y === n - 1) continue; const a = pts[x], b = pts[(x + 1) % n], c = pts[y], d = pts[(y + 1) % n];
+    if (X(a, b, c) * X(a, b, d) < 0 && X(c, d, a) * X(c, d, b) < 0) return true; } return false; };
+export function applyMatch(f: Floor, v: Values, i: number, k: number, j: number, kk: number): string | null {
+  const O = readOutline(v, i), P2 = readOutline(v, j), n = O.corners.length, me = sideOf(O, k), o = sideOf(P2, kk);
+  const same = Math.hypot(me.a[0] - o.a[0], me.a[1] - o.a[1]) + Math.hypot(me.b[0] - o.b[0], me.b[1] - o.b[1]) <= Math.hypot(me.a[0] - o.b[0], me.a[1] - o.b[1]) + Math.hypot(me.b[0] - o.a[0], me.b[1] - o.a[1]);
+  const corners = O.corners.map((q) => [...q] as P); corners[k] = [...(same ? o.a : o.b)] as P; corners[(k + 1) % n] = [...(same ? o.b : o.a)] as P;
+  const before = JSON.stringify(v); const theirs = P2.sides[kk], side: OSide = { ...O.sides[k] };
+  if (theirs.g === 1) { side.g = 1; side.b = -(theirs.b ?? 0); side.e = typeof theirs.e === 'number' ? (same ? theirs.e : o.len - theirs.e) : undefined; } else { side.g = undefined; side.b = undefined; side.e = undefined; }
+  const sides = [...O.sides]; sides[k] = side; setOutline(v, i, corners, sides, O.depths);
+  const chk = outlineOf(f, v, i); if (!chk || crosses(chk.poly)) { Object.keys(v).forEach((key) => delete v[key]); Object.assign(v, JSON.parse(before)); return 'That match would make the outline cross itself, so I left it as it was.'; }
+  return null;
+}
+// ∥: a side becomes parallel to the nearest glass (it keeps its middle and its length)
+export function makeParallel(f: Floor, v: Values, i: number, k: number) {
+  const O = readOutline(v, i), n = O.corners.length, me = sideOf(O, k); let best = Infinity, w: P = [1, 0];
+  f.inner.forEach((p0, z) => { const p1 = f.inner[(z + 1) % f.inner.length], d = segDist(me.mid, p0, p1), l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (d < best && l > 1) { best = d; w = [(p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l]; } });
+  if ((me.b[0] - me.a[0]) * w[0] + (me.b[1] - me.a[1]) * w[1] < 0) w = [-w[0], -w[1]];
+  const pr = (q: P): P => { const t = (q[0] - me.mid[0]) * w[0] + (q[1] - me.mid[1]) * w[1]; return [me.mid[0] + w[0] * t, me.mid[1] + w[1] * t]; };   // each corner slides onto the new line (stays where it was along it)
+  const corners = O.corners.map((q) => [...q] as P); corners[k] = pr(me.a); corners[(k + 1) % n] = pr(me.b);
+  setOutline(v, i, corners, O.sides, O.depths);
 }
 // the start of an outline: the tank's own corners for a box-shaped tank, otherwise a rectangle around the floor
 export function startOutline(f: Floor): P[] {
@@ -335,7 +375,7 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
   const maxTop = Math.max(...top), inH = H - gB;
   if (maxTop > inH + 1e-6) {   // higher than the tank itself: the first layer that sticks out gets its boxes marked
     const k0 = top.findIndex((x) => x > inH + 1e-6), i0 = S.layers[Math.max(0, k0)].i;
-    S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${i0}([dfbcw]|p\\d+|a\\d+n\\d+)$`).test(k2));
+    S.bad = Object.keys(v).filter((k2) => new RegExp(`^s${i0}([dfbcw]|p\\d+|a\\d+n\\d+|od\\d+)$`).test(k2));
     S.error = `This is an aquarium, not a flower pot: the substrate would stick out of the tank. All layers together can be at most ${num(show('len', inH, u))} ${UNITS.len[u]} high (the "Height" minus the "Bottom glass").`;
   } else
   if (S.hw !== undefined && maxTop > S.hw) S.error = `The substrate reaches higher than the water. Even plants need their heads above the soil: the substrate can be at most ${num(show('len', S.hw, u))} ${UNITS.len[u]} high.`;

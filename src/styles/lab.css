@@ -483,3 +483,17 @@ html.ps-open { overflow: hidden; }
 .lab .ss-grow-o2 { grid-template-columns: minmax(3rem, 1fr) auto 4.8rem 4.8rem; }
 @media (max-width: 34rem) { .lab .ss-grow-o { grid-template-columns: 1fr 5.4rem; } .lab .ss-grow-o2 { grid-template-columns: 1fr 1fr; } }
 .lab svg [data-oe] { cursor: move; }
+.lab .ss-grow-o3 { grid-template-columns: minmax(3rem, 1fr) auto 4.6rem 4.6rem auto; }
+.lab .ss-ocrow { grid-template-columns: 1.4rem 6rem 1fr auto; }
+.lab .ss-otools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .25rem 0 .3rem; }
+.lab .ss-match { font-size: .84rem; display: inline-flex; align-items: center; gap: .4rem; }
+.lab .ss-match select { font: inherit; padding: .25rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+@media (max-width: 34rem) { .lab .ss-grow-o3 { grid-template-columns: 1fr 1fr auto; } }
+.lab .ss-snap { display: inline-block; margin: 0 0 .3rem .8rem; font-size: .85rem; vertical-align: top; }
+.lab .ss-snap summary { cursor: pointer; font: 600 .85rem var(--head); color: var(--water); }
+.lab .ss-snapbox { display: grid; gap: .3rem; padding: .5rem .6rem; margin-top: .3rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.lab .ss-snapbox .ss-smooth { margin: 0; }
+.lab .ss-ocgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); gap: .5rem .7rem; margin-bottom: .3rem; }
+.lab .ss-occell { display: flex; align-items: flex-end; gap: .3rem; }
+.lab .ss-occell > div { flex: 1; min-width: 0; }
+.lab .ss-occell .ss-mid { margin-bottom: .45rem; }
