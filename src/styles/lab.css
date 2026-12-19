@@ -470,7 +470,7 @@ html.ps-open { overflow: hidden; }
 .lab .ss-prow .ss-mid, .lab .ss-grow-c .ss-mid { margin-bottom: .45rem; align-self: end; }
 /* Substrate: layer outlines */
 .lab svg .ss-outline { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 5 3; }
-.lab svg .ss-slopeline { fill: none; stroke: var(--surface); stroke-width: 1.2; stroke-dasharray: 3 2.5; opacity: .9; }
+.lab svg .ss-slopeline { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-dasharray: 3 2.5; opacity: .55; }
 .lab svg .ss-ocorner { fill: var(--surface); stroke: var(--ink); stroke-width: 1.6; }
 .lab svg .ss-ohit { cursor: move; }
 .lab svg .ss-slopedot { fill: var(--surface); stroke: var(--water); stroke-width: 1.5; }
@@ -482,3 +482,4 @@ html.ps-open { overflow: hidden; }
 .lab .ss-grow-o { grid-template-columns: minmax(5rem, 1fr) auto 5.4rem; }
 .lab .ss-grow-o2 { grid-template-columns: minmax(3rem, 1fr) auto 4.8rem 4.8rem; }
 @media (max-width: 34rem) { .lab .ss-grow-o { grid-template-columns: 1fr 5.4rem; } .lab .ss-grow-o2 { grid-template-columns: 1fr 1fr; } }
+.lab svg [data-oe] { cursor: move; }

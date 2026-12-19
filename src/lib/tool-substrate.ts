@@ -40,15 +40,16 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const layerHtml = layers.map((L) => {
     const i = L.i;
     let depth = '';
-    if (L.surf === 0) depth = field(`s${i}d`, L.smooth ? 'Depth at the highest point below' : 'Depth');
-    else if (cyl && L.surf === 1) depth = field(`s${i}w`, 'Depth at the wall') + field(`s${i}c`, 'Depth in the centre');
-    else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, 'Depth at the back') + field(`s${i}f`, 'Depth at the front');
+    const tp = (nm: string) => (L.smooth ? `${nm}, top` : nm);   // a smooth top: the numbers are top heights from the glass
+    if (L.surf === 0) depth = field(`s${i}d`, L.smooth ? 'Top height' : 'Depth');
+    else if (cyl && L.surf === 1) depth = field(`s${i}w`, L.smooth ? 'Top at the wall' : 'Depth at the wall') + field(`s${i}c`, L.smooth ? 'Top in the centre' : 'Depth in the centre');
+    else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, L.smooth ? 'Top at the back' : 'Depth at the back') + field(`s${i}f`, L.smooth ? 'Top at the front' : 'Depth at the front');
     else if (f) {
       // the points along each side: its own group with a Curved switch, a row per point (depth, place, ×) and "+ Add"
       const total = f.keys.reduce((a, _, j) => a + Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), 0);
       const groups = f.keys.map((_, j) => {
         const n = Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), len = sideLen(f, j), mx = maxPts(len), wall = f.walls[j], from = f.names[j].toLowerCase();
-        const rows = Array.from({ length: n }, (_, k) => `<div class="ss-prow"><span class="ss-pn">${k + 1}.</span>${field(`s${i}a${j}n${k}`, 'Depth')}${field(`s${i}a${j}o${k}`, k === 0 ? `From ${from}` : `From point ${k}`)}<button type="button" class="sz-ic ss-mid" data-pmid="${i}:${j}:${k}" title="Back to the middle (between its neighbours)" aria-label="Move ${wall.toLowerCase()} point ${k + 1} back to the middle" ${L.lockH ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h7M14 12h7M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14"/></svg></button><button type="button" class="sz-ic sz-x" data-pdel="${i}:${j}:${k}" aria-label="Remove ${wall.toLowerCase()} point ${k + 1}" ${L.lockV ? 'disabled' : ''}>×</button></div>`).join('');
+        const rows = Array.from({ length: n }, (_, k) => `<div class="ss-prow"><span class="ss-pn">${k + 1}.</span>${field(`s${i}a${j}n${k}`, L.smooth ? 'Top' : 'Depth')}${field(`s${i}a${j}o${k}`, k === 0 ? `From ${from}` : `From point ${k}`)}<button type="button" class="sz-ic ss-mid" data-pmid="${i}:${j}:${k}" title="Back to the middle (between its neighbours)" aria-label="Move ${wall.toLowerCase()} point ${k + 1} back to the middle" ${L.lockH ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h7M14 12h7M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14"/></svg></button><button type="button" class="sz-ic sz-x" data-pdel="${i}:${j}:${k}" aria-label="Remove ${wall.toLowerCase()} point ${k + 1}" ${L.lockV ? 'disabled' : ''}>×</button></div>`).join('');
         const full = n >= mx, ends = [from, ...Array.from({ length: n }, (_, k) => `point ${k + 1}`), f.names[(j + 1) % f.keys.length].toLowerCase()];
         const gaps = `<div class="ss-gaps"><p class="ss-gaptitle">${n ? 'Between the points' : 'Along the side'}</p>${ends.slice(1).map((e2, g) => { const ty = gapType(v, i, j, g);
           return `<div class="ss-grow${ty ? ' ss-grow-c' : ''}"><span class="ss-gname">${esc(ends[g])} → ${esc(e2)}</span><button type="button" class="ss-smooth ss-sc" role="switch" aria-checked="${!!ty}" data-gap="${i}:${j}:${g}" ${L.lockV ? 'disabled' : ''} aria-label="Curve between ${esc(ends[g])} and ${esc(e2)}"><span class="ss-sl">Straight</span><span class="ss-sw" aria-hidden="true"></span><span class="ss-sl">Curve</span></button>${ty ? field(`s${i}a${j}h${g}`, 'Height') + field(`s${i}a${j}e${g}`, `From ${ends[g]}`) + `<button type="button" class="sz-ic ss-mid" data-gmid="${i}:${j}:${g}" title="Back to the middle of the gap" aria-label="Move the top of this curve back to the middle" ${L.lockH ? 'disabled' : ''}><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12h7M14 12h7M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14\"/></svg></button>` : ''}</div>`; }).join('')}<p class="ss-gaphelp">Height: 2 = a 2 ${lenU} hill, −2 = a 2 ${lenU} valley (from the straight line between the two points).</p></div>`;
@@ -56,14 +57,14 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
 </div>
           ${rows}${gaps}<button type="button" class="sz-mini ss-padd" data-padd="${i}:${j}" ${full || L.lockH ? 'disabled' : ''}>+ Add a ${esc(wall.toLowerCase())} point</button>${full ? `<small class="ss-full">A ${num(show('len', len, u))} ${lenU} side can have up to ${mx} point${mx === 1 ? '' : 's'} (1 for every ${u === 'i' ? '2 in' : '5 cm'}).</small>` : ''}</div>`;
       }).join('');
-      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, f.names[j])).join('')}</div>` + (L.smooth ? '' : `<details class="ss-mids" data-fold="${i}"${total || OPENF.has(i) ? ' open' : ''}><summary>Points along the sides <small>(optional${total ? `, ${total} added` : ''})</small></summary><div class="ss-sgrps">${groups}</div></details>`); }
+      depth = `<div class="tl-in ss-corners">${f.keys.map((_, j) => field(`s${i}p${j}`, tp(f.names[j]))).join('')}</div>` + (false ? '' : `<details class="ss-mids" data-fold="${i}"${total || OPENF.has(i) ? ' open' : ''}><summary>Points along the sides <small>(optional${total ? `, ${total} added` : ''})</small></summary><div class="ss-sgrps">${groups}</div></details>`); }
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
     return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
       <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
         <span class="sz-tools"><button type="button" class="sz-ic" data-lup="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move layer ${i + 1} down">↓</button><button type="button" class="sz-ic" data-ldown="${i}" ${i === layers.length - 1 ? 'disabled' : ''} aria-label="Move layer ${i + 1} up">↑</button><button type="button" class="sz-ic ss-lock" data-llock="${i}" aria-pressed="${L.lock}" aria-label="${L.lock ? 'Unlock' : 'Lock'} layer ${i + 1}" title="${L.lock ? 'Locked: keeps its shape. Click to unlock.' : 'Lock this layer (it keeps its shape)'}">${L.lock ? LOCK : OPEN}</button><button type="button" class="sz-ic sz-x" data-ldel="${i}" ${layers.length <= 1 ? 'disabled' : ''} aria-label="Remove layer ${i + 1}">×</button></span></header>
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lockV ? 'disabled' : ''}>${s}</button>`).join('')}</div>
-      ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lockV ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(straight on top; the bottom follows layer ${i})</small></button>` : ''}
+      ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lockV ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(the numbers are the height of the top, from the glass; the layer fills up to it)</small></button>` : ''}
       <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${outlineFold(L).replace(/<input id="in-([^"]+)"/g, (m) => (L.lockH ? `${m} readonly` : m))}${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
@@ -170,12 +171,12 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   // the TOP VIEW: drag a point along its side; double-tap a side = a new point, a point = remove it
   const topBox = box.querySelector<HTMLElement>('[data-top]'), thint = box.querySelector<HTMLElement>('[data-thint]');
   const tIdle = 'Drag a point (or the dashed top of a curve) along its side. Double-tap a side to add a point, a point to remove it.';
-  const oIdle = 'Drag a corner (A, B…) to move it, a dashed dot to curve a side, a white dot to change a slope. Double-tap a side for a new corner, a corner to remove it.';
+  const oIdle = 'Drag a corner (A, B…) or a whole side to move it, a dashed dot to curve a side, a white dot to change a slope. Double-tap a side for a new corner, a corner to remove it.';
   if (topBox && f) {
     if (thint) thint.textContent = OUTEDIT ? oIdle : tIdle;
     let tl: { j: number; k: number; at: number[]; x0: number; y0: number; len: number } | null = null, tT = 0, tX = 0, tY = 0;
     let tg2: { j: number; g: number; a: number; b: number; e0: number; x0: number; y0: number; len: number } | null = null;
-    let tO: { mode: 'corner' | 'bulge' | 'slope'; j: number; i: number } | null = null;
+    let tO: { mode: 'corner' | 'bulge' | 'slope' | 'edge'; j: number; i: number; c0?: P[]; p0?: P } | null = null;
     const svgXY = (e: PointerEvent): P => { const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width; return [(e.clientX - r.left) * sc, (e.clientY - r.top) * sc]; };
     topBox.addEventListener('pointerdown', (e) => {
       const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
@@ -186,7 +187,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
         const now2 = performance.now(), dbl2 = now2 - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl2 ? 0 : now2; tX = e.clientX; tY = e.clientY;
         const O = readOutline(v, Lo.i);
         if (oc !== null && dbl2) { if (O.corners.length > 3) { O.corners.splice(+oc, 1); const sd = O.sides.splice(+oc, 1)[0]; if (+oc > 0) O.sides[+oc - 1] = { ...O.sides[+oc - 1] }; void sd; setOutline(v, Lo.i, O.corners, O.sides); anchor = '[data-top]'; rebuild(); } else if (thint) thint.textContent = 'An outline needs at least 3 corners.'; return; }
-        if (oe !== null) { if (!dbl2) return; const j = +oe, A = O.corners[j], B = O.corners[(j + 1) % O.corners.length], P0 = TOPMAP.inv(...svgXY(e)), ex = B[0] - A[0], ey = B[1] - A[1];
+        if (oe !== null && !dbl2) { tO = { mode: 'edge', j: +oe, i: Lo.i, c0: O.corners.map((q) => [...q] as P), p0: TOPMAP.inv(...svgXY(e)) }; topBox.setPointerCapture(e.pointerId); return; }   // grab a side: it moves in or out
+        if (oe !== null) { const j = +oe, A = O.corners[j], B = O.corners[(j + 1) % O.corners.length], P0 = TOPMAP.inv(...svgXY(e)), ex = B[0] - A[0], ey = B[1] - A[1];
           const tt = Math.min(0.95, Math.max(0.05, ((P0[0] - A[0]) * ex + (P0[1] - A[1]) * ey) / (ex * ex + ey * ey || 1)));
           O.corners.splice(j + 1, 0, [A[0] + ex * tt, A[1] + ey * tt]); const sd: OSide = { ...O.sides[j], g: undefined, b: undefined }; O.sides[j] = { ...sd }; O.sides.splice(j + 1, 0, { ...sd });
           setOutline(v, Lo.i, O.corners, O.sides); anchor = '[data-top]'; rebuild(); return; }
@@ -209,7 +211,11 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     topBox.addEventListener('pointermove', (e) => {
       if (tO && TOPMAP) { const P0 = TOPMAP.inv(...svgXY(e)), O = readOutline(v, tO.i), n = O.corners.length, j = tO.j;
         const xs = f.outer.map((q) => q[0]), ys = f.outer.map((q) => q[1]);
-        if (tO.mode === 'corner') { O.corners[j] = [Math.min(Math.max(...xs), Math.max(Math.min(...xs), P0[0])), Math.min(Math.max(...ys), Math.max(Math.min(...ys), P0[1]))];
+        if (tO.mode === 'edge' && tO.c0 && tO.p0) { const a0 = tO.c0[j], b0 = tO.c0[(j + 1) % n]; let nx = b0[1] - a0[1], ny = -(b0[0] - a0[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+          const off = (P0[0] - tO.p0[0]) * nx + (P0[1] - tO.p0[1]) * ny, cl = (q: P): P => [Math.min(Math.max(...xs), Math.max(Math.min(...xs), q[0])), Math.min(Math.max(...ys), Math.max(Math.min(...ys), q[1]))];
+          O.corners[j] = cl([a0[0] + nx * off, a0[1] + ny * off]); O.corners[(j + 1) % n] = cl([b0[0] + nx * off, b0[1] + ny * off]);
+          if (thint) thint.textContent = `Side ${String.fromCharCode(65 + j)}–${String.fromCharCode(65 + (j + 1) % n)} moved ${num(show('len', Math.abs(off), st.unit))} ${UNITS.len[st.unit]}`; }
+        else if (tO.mode === 'corner') { O.corners[j] = [Math.min(Math.max(...xs), Math.max(Math.min(...xs), P0[0])), Math.min(Math.max(...ys), Math.max(Math.min(...ys), P0[1]))];
           if (thint) thint.textContent = `Corner ${String.fromCharCode(65 + j)}: ${num(show('len', O.corners[j][0], st.unit))} × ${num(show('len', O.corners[j][1], st.unit))} ${UNITS.len[st.unit]} from the back left`; }
         else { const A = O.corners[j], B = O.corners[(j + 1) % n], cx = O.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = O.corners.reduce((a2, q) => a2 + q[1], 0) / n;
           let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }

@@ -16,7 +16,7 @@ function outlineHandles(f: Sub['floor'] & object, v: Values, L: Layer, OL: Outli
   const lockH = L.lockH, n = OL.corners.length; let o = '';
   const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / n;
   OL.edges.forEach((e2, j) => { const A = OL.corners[e2.a], B = OL.corners[e2.b], TA = T(A), TB = T(B);
-    if (!lockH) o += `<line x1="${TA[0].toFixed(1)}" y1="${TA[1].toFixed(1)}" x2="${TB[0].toFixed(1)}" y2="${TB[1].toFixed(1)}" class="ss-tedge" data-oe="${j}"><title>Side ${String.fromCharCode(65 + e2.a)}–${String.fromCharCode(65 + e2.b)}: double-tap to add a corner</title></line>`;
+    if (!lockH) o += `<line x1="${TA[0].toFixed(1)}" y1="${TA[1].toFixed(1)}" x2="${TB[0].toFixed(1)}" y2="${TB[1].toFixed(1)}" class="ss-tedge" data-oe="${j}"><title>Side ${String.fromCharCode(65 + e2.a)}–${String.fromCharCode(65 + e2.b)}: drag to move it, double-tap to add a corner</title></line>`;
     let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
     const bul = v[`s${L.i}og${j}`] === 1 ? v[`s${L.i}ob${j}`] ?? 0 : 0, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ee = v[`s${L.i}oe${j}`], pk = v[`s${L.i}og${j}`] === 1 && typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / sl)) : 0.5;
     const at2 = (t: number, off: number) => T([A[0] + (B[0] - A[0]) * t + nx * off, A[1] + (B[1] - A[1]) * t + ny * off]);
@@ -62,12 +62,16 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
   if (OL) {   // the chosen layer's own outline: a dashed line, and where its slopes start
     const pp = (q: P[]) => 'M' + q.map((p2) => T(p2).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
     out += `<g clip-path="url(#ss-floorclip)">`;
-    const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / OL.corners.length, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / OL.corners.length;
-    OL.edges.forEach((e2) => { if (!e2.slope) return; let d = '';
-      for (let z = e2.from; z <= e2.to; z++) { const a2 = OL.poly[Math.max(e2.from, z - 1) % OL.poly.length], b2 = OL.poly[Math.min(e2.to, z + 1) % OL.poly.length], q = OL.poly[z % OL.poly.length];
-        let nx = b2[1] - a2[1], ny = -(b2[0] - a2[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if ((q[0] - cx) * nx + (q[1] - cy) * ny > 0) { nx = -nx; ny = -ny; }   // inwards
-        const P2 = T([q[0] + nx * e2.slope, q[1] + ny * e2.slope]); d += (d ? 'L' : 'M') + P2[0].toFixed(1) + ' ' + P2[1].toFixed(1); }
-      out += `<path d="${d}" class="ss-slopeline"/>`; });
+    // the dashed line where each slope starts: the side moved inwards by its slope width (inwards from the outline's own
+    // turning direction, so it also works for curved and dented outlines)
+    const m2 = OL.poly.length; let A2 = 0; for (let z = 0; z < m2; z++) { const a2 = OL.poly[z], b2 = OL.poly[(z + 1) % m2]; A2 += a2[0] * b2[1] - b2[0] * a2[1]; }
+    const inward = (a2: P, b2: P): P => { const dx = b2[0] - a2[0], dy = b2[1] - a2[1], l = Math.hypot(dx, dy) || 1; return A2 > 0 ? [-dy / l, dx / l] : [dy / l, -dx / l]; };
+    OL.edges.forEach((e2) => { if (!e2.slope) return; const pts2: P[] = [];
+      for (let z = e2.from; z <= e2.to; z++) { const q = OL.poly[z % m2], prev = z > e2.from ? OL.poly[(z - 1) % m2] : null, next = z < e2.to ? OL.poly[(z + 1) % m2] : null;
+        const n1 = prev ? inward(prev, q) : null, n2 = next ? inward(q, next) : null; let nx = (n1?.[0] ?? 0) + (n2?.[0] ?? 0), ny = (n1?.[1] ?? 0) + (n2?.[1] ?? 0); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        pts2.push(T([q[0] + nx * e2.slope, q[1] + ny * e2.slope])); }
+      out += `<path d="M${pts2.map((P3) => P3[0].toFixed(1) + ' ' + P3[1].toFixed(1)).join('L')}" class="ss-slopeline"/>`; });
+
     out += `</g><path d="${pp(OL.poly)}" class="ss-outline"/>`;
   }
   // where the side view looks from: an eye at the edge
@@ -100,7 +104,6 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
       pts += `<circle cx="${A[0]}" cy="${A[1]}" r="4" class="ss-pt"/>`;
       { const C0 = T([cx, cy]), ox2 = A[0] - C0[0], oy2 = A[1] - C0[1], ol = Math.hypot(ox2, oy2) || 1, lx2 = A[0] + (ox2 / ol) * 16, ly2 = A[1] + (oy2 / ol) * 12;   // the corner depth: outside the tank
         labs += `<text x="${lx2.toFixed(1)}" y="${ly2.toFixed(1)}" class="sz-lab" text-anchor="${ox2 > 1 ? 'start' : ox2 < -1 ? 'end' : 'middle'}" dominant-baseline="central">${has0(d) ? `${num(show('len', d!, u))} ${UNITS.len[u]}` : '?'}</text>`; }
-      if (L.smooth) return;
       const sp = sidePts(v, L.i, j); if (!sp.at.length && !gapType(v, L.i, j, 0)) return;
       const cuts = [0, ...sp.at, len];
       cuts.slice(1).forEach((x, g) => { const m = (cuts[g] + x) / 2 / len, gp: P = [A[0] + (B[0] - A[0]) * m + nx * 26, A[1] + (B[1] - A[1]) * m + ny * 26], ty = gapType(v, L.i, j, g);   // the gaps: the outer row
@@ -242,7 +245,7 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       f.keys.forEach((q, j) => {
         const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97], cSeen = wallSeen[j] || wallSeen[(j + n - 1) % n] || peeks(qi);
         ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi, j });
-        if (!Ly.smooth) { const b = f.keys[(j + 1) % n], sp = sidePts(v, i, j), len = sideLen(f, j) || 1;
+        { const b = f.keys[(j + 1) % n], sp = sidePts(v, i, j), len = sideLen(f, j) || 1;
           sp.at.forEach((pos, kq) => { const x = Math.min(0.999, pos / len), mq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
             const key = `s${i}a${j}n${kq}`, h = !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [key], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()} point ${kq + 1}`);
             if (h >= 0) handles[h].pt = { i, j, k: kq };
