@@ -137,18 +137,23 @@ export type Note = { id: string; title: string; text: string; open: boolean; wb:
 export type Float = { side: string[]; groups: { x: number; y: number; ids: string[] }[] };
 export type Store = { unit: Unit; v: Values; chosen: string[]; cur: number; name: string; notes: Record<string, Note[]>; float: Float };
 const KEY = 'fishy-tools';
+// ⚠ TEMPORARY TEST VALUES (his wish, 19 Dec, while he tests Substrate): an empty tank starts as his test tank
+// (rectangular 55 × 35 × 35 cm, measured with the glass, side glass 6 mm, bottom glass 10 mm, 2 cm empty space).
+// DELETE this block and its two uses below when he says Substrate is done (pre-publish checklist).
+const TEST_TANK: Values = { tShape: 0, L: 55, W: 35, H: 35, tGlass: 1, gS: 6, gB: 10, lvl: 2 };
+const withTestTank = (v: Values): Values => (['L', 'W', 'H', 'cS', 'cD', 'kA', 'bL', 'tVol', 's1'].some((k) => v[k] !== undefined) ? v : { ...TEST_TANK, ...v });
 export const emptyFloat = (): Float => ({ side: [], groups: [] });
 export function load(): Store {
   const base: Store = { unit: 'm', v: {}, chosen: [], cur: 0, name: '', notes: {}, float: emptyFloat() };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
     const f = s.float && Array.isArray(s.float.side) && Array.isArray(s.float.groups) ? s.float : emptyFloat();
-    return { ...base, ...s, v: { ...(s.v || {}) }, chosen: Array.isArray(s.chosen) ? s.chosen : [], name: typeof s.name === 'string' ? s.name : '',
+    return { ...base, ...s, v: withTestTank({ ...(s.v || {}) }), chosen: Array.isArray(s.chosen) ? s.chosen : [], name: typeof s.name === 'string' ? s.name : '',
       notes: s.notes && typeof s.notes === 'object' ? s.notes : {}, float: f };
-  } catch { return base; }
+  } catch { return { ...base, v: withTestTank({}) }; }
 }
 // "Start again": everything goes, except the Metric / Imperial choice
-export function reset(st: Store) { const u = st.unit; Object.assign(st, { unit: u, v: {}, chosen: [], cur: 0, name: '', notes: {}, float: emptyFloat() }); save(st); }
+export function reset(st: Store) { const u = st.unit; Object.assign(st, { unit: u, v: withTestTank({}), chosen: [], cur: 0, name: '', notes: {}, float: emptyFloat() }); save(st); }   // ⚠ TEMP test tank
 export function save(s: Store) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} }
 
 // ----- showing values -----
