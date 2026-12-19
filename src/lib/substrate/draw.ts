@@ -1,7 +1,7 @@
 // Substrate: the DRAWINGS (seen from above, seen from the side) and what can be grabbed in them.
 import { UNITS, show, num, type Values, type Unit } from '../tools';
 import { type P } from '../tool-size';
-import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline, thicknessFn } from './model';
+import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline, thicknessFn, ringNo } from './model';
 
 // ---------- drawings ----------
 export let TOPMAP: { T: (q: P) => P; k: number; inv: (sx: number, sy: number) => P } | null = null;   // the top view's scale (for dragging there; set by topSvg)
@@ -17,18 +17,22 @@ function outlineHandles(f: Sub['floor'] & object, v: Values, L: Layer, OL: Outli
   const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / n;
   OL.edges.forEach((e2, j) => { const A = OL.corners[e2.a], B = OL.corners[e2.b], TA = T(A), TB = T(B);
     // the grab line follows the side, also when it is curved
-    if (!lockH) o += `<path d="M${Array.from({ length: e2.to - e2.from + 1 }, (_, z) => T(OL.poly[(e2.from + z) % OL.poly.length]).map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-tedge" fill="none" data-oe="${j}"><title>Side ${String.fromCharCode(65 + e2.a)}–${String.fromCharCode(65 + e2.b)}: drag to move it, double-tap to add a corner</title></path>`;
+    if (!lockH) o += `<path d="M${Array.from({ length: e2.to - e2.from + 1 }, (_, z) => T(OL.poly[(e2.from + z) % OL.poly.length]).map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-tedge" fill="none" data-oe="${j}"><title>Side ${((e2.a) + 1)}–${((e2.b) + 1)}: drag to move it, double-tap to add a corner</title></path>`;
     let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
     const bul = v[`s${L.i}og${j}`] === 1 ? v[`s${L.i}ob${j}`] ?? 0 : 0, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ee = v[`s${L.i}oe${j}`], pk = v[`s${L.i}og${j}`] === 1 && typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / sl)) : 0.5;
     const at2 = (t: number, off: number) => T([A[0] + (B[0] - A[0]) * t + nx * off, A[1] + (B[1] - A[1]) * t + ny * off]);
     if (v[`s${L.i}og${j}`] === 1) { const M = at2(pk, bul);
       o += `<g class="ss-gapdot"><circle cx="${M[0].toFixed(1)}" cy="${M[1].toFixed(1)}" r="4" class="ss-handle"/></g>` + (lockH ? '' : `<circle cx="${M[0].toFixed(1)}" cy="${M[1].toFixed(1)}" r="8" class="ss-hit" data-ob="${j}"><title>The top of the curve: drag in or out, and along the side</title></circle>`); }
+    if (v[`s${L.i}ov${j}`] === 1) { const vt = v[`s${L.i}ot${j}`], vp = typeof vt === 'number' ? Math.min(0.95, Math.max(0.05, vt / sl)) : 0.5, hh = v[`s${L.i}oh${j}`] ?? 0;
+      const bowAt2 = (t: number) => (t <= pk ? 1 - (1 - t / pk) ** 2 : 1 - ((t - pk) / (1 - pk)) ** 2), V = at2(vp, bul * bowAt2(vp)), up = hh >= 0 ? -1 : 1;
+      o += `<path d="M${(V[0] - 5).toFixed(1)} ${(V[1] - up * 3).toFixed(1)}L${(V[0] + 5).toFixed(1)} ${(V[1] - up * 3).toFixed(1)}L${V[0].toFixed(1)} ${(V[1] + up * 5).toFixed(1)}Z" class="ss-vtop"/>`;
+      if (!lockH) o += `<circle cx="${V[0].toFixed(1)}" cy="${V[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-ovt="${j}"><title>The top of the ${hh > 0 ? 'hill' : hh < 0 ? 'valley' : 'curve'} (${num(show('len', hh, u))} ${UNITS.len[u]}): drag along the side</title></circle>`; }
     if (e2.slope && !lockH) { const S2 = at2(pk, bul - e2.slope);
       o += `<circle cx="${S2[0].toFixed(1)}" cy="${S2[1].toFixed(1)}" r="3.5" class="ss-slopedot"/><circle cx="${S2[0].toFixed(1)}" cy="${S2[1].toFixed(1)}" r="8" class="ss-hit" data-os="${j}"><title>Slope width ${num(show('len', e2.slope, u))} ${UNITS.len[u]}: drag in or out</title></circle>`; }
   });
-  OL.corners.forEach((q, j) => { const C = T(q), lab = String.fromCharCode(65 + j);
+  OL.corners.forEach((q, j) => { const C = T(q), lab = ((j) + 1);
     o += `<rect x="${(C[0] - 4.5).toFixed(1)}" y="${(C[1] - 4.5).toFixed(1)}" width="9" height="9" rx="1.5" class="ss-ocorner" style="--lc:${TYPES[L.type].colour}"/>`;
-    o += `<text x="${(C[0] + (C[0] < T([cx, cy])[0] ? -9 : 9)).toFixed(1)}" y="${(C[1] + (C[1] < T([cx, cy])[1] ? -8 : 10)).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${lab}</text>`;
+    o += `<text x="${(C[0] + (C[0] < T([cx, cy])[0] ? -9 : 9)).toFixed(1)}" y="${(C[1] + (C[1] < T([cx, cy])[1] ? -8 : 10)).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${lab}.</text>`;
     if (!lockH) o += `<circle cx="${C[0].toFixed(1)}" cy="${C[1].toFixed(1)}" r="9" class="ss-hit ss-ohit" data-oc="${j}"><title>Corner ${lab}: drag to move, double-tap to remove</title></circle>`; });
   return o;
 }
@@ -93,9 +97,14 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
   // the chosen layer: depths at its corners; its points along the sides (drag along the side, double-tap = remove),
   // the gaps between them ("20 | 20"); double-tap a side to add a point there
   const L = S.layers[sel]; if (outEdit && L) out += outlineHandles(f, v, L, OL, T, k, u);
+  else if (L && OL && OL.pd) {   // an own-shape layer with an outline: its depths are on the outline's corners
+    const m = OL.corners.length, ocx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / m, ocy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / m, C0 = T([ocx, ocy]);
+    OL.corners.forEach((q, j) => { const A = T(q), dx = A[0] - C0[0], dy = A[1] - C0[1], dl = Math.hypot(dx, dy) || 1, d = v[`s${L.i}od${j}`];
+      out += `<circle cx="${A[0].toFixed(1)}" cy="${A[1].toFixed(1)}" r="3.5" class="ss-pt"/><text x="${(A[0] + dx / dl * 14).toFixed(1)}" y="${(A[1] + dy / dl * 11).toFixed(1)}" class="sz-lab" text-anchor="${dx > 1 ? 'start' : dx < -1 ? 'end' : 'middle'}" dominant-baseline="central">${typeof d === 'number' ? `${num(show('len', d, u))} ${UNITS.len[u]}` : '?'}</text>`
+        + `<text x="${(A[0] - dx / dl * 12).toFixed(1)}" y="${(A[1] - dy / dl * 10).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${((j) + 1)}.</text>`; }); }   // its letter inside, its depth outside
   else if (L && f.shape !== 2 && L.surf === 2) {
     const n = f.keys.length, cx = f.keys.reduce((a2, q) => a2 + q[0], 0) / n, cy = f.keys.reduce((a2, q) => a2 + q[1], 0) / n, edit = !L.lockH && !L.smooth;
-    let pts = '', labs = '';
+    let pts = '', labs = ''; const RNt = ringNo(f, v, L.i);   // one numbering around the layer
     f.keys.forEach((q, j) => {
       const b = f.keys[(j + 1) % n], A = T(q), B = T(b), len = sideLen(f, j) || 1;
       let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
@@ -103,6 +112,8 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
       if (edit) out += `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" class="ss-tedge" data-tedge="${j}"><title>${esc(f.walls[j])}: double-tap to add a point</title></line>`;
       const d = v[`s${L.i}p${j}`];
       pts += `<circle cx="${A[0]}" cy="${A[1]}" r="4" class="ss-pt"/>`;
+      { const C0 = T([cx, cy]), ddx = C0[0] - A[0], ddy = C0[1] - A[1], dl = Math.hypot(ddx, ddy) || 1;   // the corner's number, inside
+        labs += `<text x="${(A[0] + ddx / dl * 13).toFixed(1)}" y="${(A[1] + ddy / dl * 11).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${RNt.corner[j]}.</text>`; }
       { const C0 = T([cx, cy]), ox2 = A[0] - C0[0], oy2 = A[1] - C0[1], ol = Math.hypot(ox2, oy2) || 1, lx2 = A[0] + (ox2 / ol) * 16, ly2 = A[1] + (oy2 / ol) * 12;   // the corner depth: outside the tank
         labs += `<text x="${lx2.toFixed(1)}" y="${ly2.toFixed(1)}" class="sz-lab" text-anchor="${ox2 > 1 ? 'start' : ox2 < -1 ? 'end' : 'middle'}" dominant-baseline="central">${has0(d) ? `${num(show('len', d!, u))} ${UNITS.len[u]}` : '?'}</text>`; }
       const sp = sidePts(v, L.i, j); if (!sp.at.length && !gapType(v, L.i, j, 0)) return;
@@ -115,9 +126,9 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
         if (edit) pts += `<circle cx="${gp2[0].toFixed(1)}" cy="${gp2[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tgap="${j}:${g}"><title>The top of the curve (${hh > 0 ? 'hill' : hh < 0 ? 'valley' : 'level'} ${num(show('len', hh, u))} ${UNITS.len[u]}): drag along the side</title></circle>`; });
       sp.at.forEach((x, k2) => { const m = Math.min(0.999, x / len), pp: P = [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m];
         pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="4" class="ss-handle" style="--lc:${TYPES[L.type].colour}"/><line x1="${(pp[0] - nx * 5).toFixed(1)}" y1="${(pp[1] - ny * 5).toFixed(1)}" x2="${(pp[0] + nx * 5).toFixed(1)}" y2="${(pp[1] + ny * 5).toFixed(1)}" class="ss-tick"/>`;
-        if (edit) pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tpt="${j}:${k2}"><title>${esc(f.walls[j])} point ${k2 + 1} (${num(show('len', sp.d[k2], u))} ${UNITS.len[u]} deep): drag along the side, double-tap to remove</title></circle>`;
+        if (edit) pts += `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-tpt="${j}:${k2}"><title>Point ${RNt.point[j][k2]} (${num(show('len', sp.d[k2], u))} ${UNITS.len[u]} deep): drag along the side, double-tap to remove</title></circle>`;
         labs += `<text x="${(pp[0] + nx * 12).toFixed(1)}" y="${(pp[1] + ny * 12).toFixed(1)}" class="sz-lab ss-pdepth" text-anchor="middle" dominant-baseline="central">${num(show('len', sp.d[k2], u))} ${UNITS.len[u]}</text>`;   // depth: outside
-        labs += `<text x="${(pp[0] - nx * 11).toFixed(1)}" y="${(pp[1] - ny * 11).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${k2 + 1}.</text>`; });   // its number: inside
+        labs += `<text x="${(pp[0] - nx * 11).toFixed(1)}" y="${(pp[1] - ny * 11).toFixed(1)}" class="ss-pnum" text-anchor="middle" dominant-baseline="central">${RNt.point[j][k2]}.</text>`; });   // its number: inside
     });
     out += pts + labs;
   }
@@ -246,9 +257,15 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       const front2 = near[0].map((_, b) => Math.max(...near.map((a2) => a2[b])));
       const sticks = (q: P) => { const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); const fz = front2[Math.max(0, Math.min(bins, b))]; return fz >= 0 && Y(rawZ(q, kk)) < Y(fz) - 5; };
       OLk.corners.forEach((q, j) => { const d = Math.hypot(q[0] - oc[0], q[1] - oc[1]) || 1, qi: P = [q[0] + (oc[0] - q[0]) * Math.min(0.5, 0.3 / d), q[1] + (oc[1] - q[1]) * Math.min(0.5, 0.3 / d)];
-        const nm = `corner ${String.fromCharCode(65 + j)}`, seen = faces[j] || faces[(j + m - 1) % m] || sticks(qi);
+        const nm = `corner ${((j) + 1)}`, seen = faces[j] || faces[(j + m - 1) % m] || sticks(qi);
         ring.push({ h: seen ? at(qi, kk, [`s${i}od${j}`], `Layer ${kk + 1}: ${nm}`, true) : -1, key: `s${i}od${j}`, name: nm, q: qi }); });
       ring.forEach((r, j) => { const r2 = ring[(j + 1) % m]; if (faces[j] && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h }); });
+      // the top of an up-and-down curve on an outline side (dashed dot): up = hill, down = valley
+      OLk.corners.forEach((q, j) => { if (v[`s${i}ov${j}`] !== 1) return; const r2 = OLk.corners[(j + 1) % m], len = Math.hypot(r2[0] - q[0], r2[1] - q[1]) || 1, tt = v[`s${i}ot${j}`], x = typeof tt === 'number' ? Math.min(0.95, Math.max(0.05, tt / len)) : 0.5;
+        const g: P = [q[0] + (r2[0] - q[0]) * x, q[1] + (r2[1] - q[1]) * x], d = Math.hypot(g[0] - oc[0], g[1] - oc[1]) || 1, gi: P = [g[0] + (oc[0] - g[0]) * Math.min(0.5, 0.3 / d), g[1] + (oc[1] - g[1]) * Math.min(0.5, 0.3 / d)];
+        if (!(faces[j] || sticks(gi))) return;
+        const h2 = at(gi, kk, [`s${i}oh${j}`], `Layer ${kk + 1}: side ${((j) + 1)}–${(((j + 1) % m) + 1)}, the top of the curve (up = hill, down = valley)`, true);
+        if (h2 >= 0) handles[h2].gap = { i, j: -1 - j, g: 0 }; });
       return;
     }
     if (Ly.surf === 2) {
@@ -262,14 +279,15 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       const peeks = (q: P) => { if (zAt(q, last) - zAt(q, kk) > 0.05) return false;
         const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); let fz = -1; for (let d = 0; d <= 4 && fz < 0; d++) fz = Math.max(front[Math.max(0, Math.min(bins, b - d))], front[Math.max(0, Math.min(bins, b + d))]);   // the nearest column that has a front
         return fz >= 0 && Y(zAt(q, kk)) < Y(fz) - 5; };   // sticks out by more than a (small) dot
+      const RNs = ringNo(f, v, i);
       f.keys.forEach((q, j) => {
         const qi: P = [ctr[0] + (q[0] - ctr[0]) * 0.97, ctr[1] + (q[1] - ctr[1]) * 0.97], cSeen = wallSeen[j] || wallSeen[(j + n - 1) % n] || peeks(qi);
-        ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: ${f.names[j].toLowerCase()}`), key: `s${i}p${j}`, name: f.names[j].toLowerCase(), q: qi, j });
+        ring.push({ h: !cSeen ? -1 : at(qi, kk, [`s${i}p${j}`], `Layer ${kk + 1}: point ${RNs.corner[j]} (${f.names[j].toLowerCase()})`), key: `s${i}p${j}`, name: `point ${RNs.corner[j]}`, q: qi, j });
         { const b = f.keys[(j + 1) % n], sp = sidePts(v, i, j), len = sideLen(f, j) || 1;
           sp.at.forEach((pos, kq) => { const x = Math.min(0.999, pos / len), mq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];
-            const key = `s${i}a${j}n${kq}`, h = !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [key], `Layer ${kk + 1}: ${f.walls[j].toLowerCase()} point ${kq + 1}`);
+            const key = `s${i}a${j}n${kq}`, h = !(wallSeen[j] || peeks(mq)) ? -1 : at(mq, kk, [key], `Layer ${kk + 1}: point ${RNs.point[j][kq]}`);
             if (h >= 0) handles[h].pt = { i, j, k: kq };
-            ring.push({ h, key, name: `${f.walls[j].toLowerCase()} point ${kq + 1}`, q: mq, j }); });
+            ring.push({ h, key, name: `point ${RNs.point[j][kq]}`, q: mq, j }); });
           { const cuts = [0, ...sp.at, len];   // the TOP of a curve (dashed dot): up = higher hill, down = deeper valley
             cuts.slice(1).forEach((c2, g) => { if (!gapType(v, i, j, g)) return;
               const x = gapTop(v, i, j, g, cuts[g], c2) / len, gq: P = [ctr[0] + (q[0] + (b[0] - q[0]) * x - ctr[0]) * 0.97, ctr[1] + (q[1] + (b[1] - q[1]) * x - ctr[1]) * 0.97];

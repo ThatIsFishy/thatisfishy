@@ -345,11 +345,11 @@ html.ps-open { overflow: hidden; }
 .lab .ss-corners { grid-template-columns: repeat(auto-fit, minmax(6.6rem, 1fr)); gap: .6rem; align-items: end; }
 .lab .ss-corners label { font-size: .86rem; }
 .lab .ss-mids { margin-top: .75rem; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--water) 5%, var(--surface)); }
-.lab .ss-mids summary { cursor: pointer; padding: .5rem .75rem; font: 600 .9rem var(--head); color: var(--water); list-style: none; }
+.lab .ss-mids > summary { cursor: pointer; padding: .5rem .75rem; font: 600 .9rem var(--head); color: var(--water); list-style: none; }
 .lab .ss-mids summary::-webkit-details-marker { display: none; }
-.lab .ss-mids summary::before { content: "▸"; display: inline-block; width: 1em; }
-.lab .ss-mids[open] summary::before { transform: rotate(90deg); }
-.lab .ss-mids summary small { font: 400 .82rem var(--body, inherit); color: var(--muted, inherit); }
+.lab .ss-mids > summary::before { content: "▸"; display: inline-block; width: 1em; }
+.lab .ss-mids[open] > summary::before { transform: rotate(90deg); }
+.lab .ss-mids > summary small { font: 400 .82rem var(--body, inherit); color: var(--muted, inherit); }
 .lab .ss-mids > .tl-in { padding: 0 .75rem .75rem; }
 .lab .ss-views { display: flex; gap: .3rem; justify-content: center; margin: 0 0 .3rem; }
 .lab .ss-views .sz-mini { padding: .3rem .6rem; }
@@ -497,3 +497,15 @@ html.ps-open { overflow: hidden; }
 .lab .ss-occell { display: flex; align-items: flex-end; gap: .3rem; }
 .lab .ss-occell > div { flex: 1; min-width: 0; }
 .lab .ss-occell .ss-mid { margin-bottom: .45rem; }
+.lab svg .ss-vtop { fill: var(--surface); stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 2 1.5; }
+/* Substrate: side rows that open */
+.lab .ss-acc { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.lab .ss-acc + .ss-acc { margin-top: .35rem; }
+.lab .ss-acc > summary { display: flex; align-items: baseline; gap: .6rem; padding: .45rem .65rem; cursor: pointer; list-style: none; }
+.lab .ss-acc > summary::-webkit-details-marker { display: none; }
+.lab .ss-acc > summary::after { content: "▸"; margin-left: auto; color: var(--water); }
+.lab .ss-acc[open] > summary::after { content: "▾"; }
+.lab .ss-acc > summary b { font: 700 .92rem var(--head); }
+.lab .ss-acc > summary small { color: var(--muted, inherit); font-size: .82rem; }
+.lab .ss-accbody { padding: 0 .65rem .6rem; }
+.lab .ss-accbody .ss-gname { font-size: .82rem; color: var(--muted, inherit); }
