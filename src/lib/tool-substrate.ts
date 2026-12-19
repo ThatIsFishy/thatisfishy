@@ -15,7 +15,8 @@ export { TYPES, subCalc, layersOf, maxPts, setSide } from './substrate/model';
 // ---------- the card ----------
 type Ctx = { strip?: string; redraw?: () => void };
 let VIEW = 0, SEL = 0;
-let OUTEDIT = false;   // the top view: shape the chosen layer's outline (instead of its depth points)
+let OUTEDIT = false;
+const UNTOUCHED = new Map<number, string>();   // layer shapes made only by switching Edit layer shape on (removed again if nothing was changed)   // the top view: shape the chosen layer's outline (instead of its depth points)
 const OPENO = new Set<number>();   // open "Layer shape" folds
 const OPENF = new Set<number>();
 const OPENA = new Set<string>();   // the side rows that are open ("layer:t|o:side")   // the layers whose "Points along the sides" fold is open (kept while the card is drawn again)   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
@@ -30,10 +31,13 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   // WHERE THE LAYER LIES: its outline in the top view (the whole floor until it is shaped); per side Cliff ↔ Slope (+ width)
   // and Straight ↔ Curve (+ bulge); sides on the glass need no slope
   const CEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h7M14 12h7M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14"/></svg>';   // the ↔ back-to-the-middle icon
-  const outlineFold = (L: typeof layers[number]) => {
+  // a shape corner that sits on a corner of the tank keeps that corner's name ("1 · back left")
+  const cornerName = (q: P) => { if (!f) return ''; const z = f.inner.findIndex((c) => Math.hypot(c[0] - q[0], c[1] - q[1]) < 0.3); return z >= 0 && f.inner.length === f.keys.length ? ` · ${f.names[z].toLowerCase()}` : ''; };
+  const shapeCorners = (L: typeof layers[number], OL: NonNullable<ReturnType<typeof outlineOf>>) => { const i = L.i; return `<div class="ss-ocgrid">` + OL.corners.map((_, k) => `<div class="ss-occell">${L.surf === 2 && !cyl ? field(`s${i}od${k}`, `${((k) + 1)}${cornerName(OL.corners[k])}${L.smooth ? ', top' : ''}`) : `<b class="ss-pn">${((k) + 1)}</b>`}<button type="button" class="sz-ic ss-mid" data-ocmid="${i}:${k}" title="Back to the middle (between its two neighbours)" aria-label="Move corner ${((k) + 1)} back to the middle" ${L.lockH ? 'disabled' : ''}>${CEN}</button></div>`).join('') + `</div>`; };
+  const outlineFold = (L: typeof layers[number], inside = false) => {
     if (!f) return ''; const i = L.i, OL = outlineOf(f, v, i), sw = (k: string, on: boolean, a: string, b: string, lab: string) => `<button type="button" class="ss-smooth ss-sc" role="switch" aria-checked="${on}" ${k} ${L.lockH ? 'disabled' : ''} aria-label="${lab}"><span class="ss-sl">${a}</span><span class="ss-sw" aria-hidden="true"></span><span class="ss-sl">${b}</span></button>`;
     const body = !OL ? `<p class="ss-gaphelp">This layer covers the whole floor.</p><button type="button" class="sz-mini" data-ostart="${i}" ${L.lockH ? 'disabled' : ''}>Edit layer shape</button>`
-      : `<p class="ss-gaptitle">Corners</p><div class="ss-ocgrid">` + OL.corners.map((_, k) => `<div class="ss-occell">${L.surf === 2 && !cyl ? field(`s${i}od${k}`, `${((k) + 1)}, ${L.smooth ? 'top' : 'depth'}`) : `<b class="ss-pn">${((k) + 1)}</b>`}<button type="button" class="sz-ic ss-mid" data-ocmid="${i}:${k}" title="Back to the middle (between its two neighbours)" aria-label="Move corner ${((k) + 1)} back to the middle" ${L.lockH ? 'disabled' : ''}>${CEN}</button></div>`).join('') + `</div><p class="ss-gaptitle">Sides</p>`
+      : (L.surf === 2 && !cyl ? '' : `<p class="ss-gaptitle">Corners</p>` + `<div class="ss-ocgrid">` + OL.corners.map((_, k) => `<div class="ss-occell">${L.surf === 2 && !cyl ? field(`s${i}od${k}`, `${((k) + 1)}${cornerName(OL.corners[k])}${L.smooth ? ', top' : ''}`) : `<b class="ss-pn">${((k) + 1)}</b>`}<button type="button" class="sz-ic ss-mid" data-ocmid="${i}:${k}" title="Back to the middle (between its two neighbours)" aria-label="Move corner ${((k) + 1)} back to the middle" ${L.lockH ? 'disabled' : ''}>${CEN}</button></div>`).join('') + `</div>`)   // own shape: the corner boxes are the layer's main boxes
         + `<p class="ss-gaphelp">Tap a side to open it. Bulge (seen from above): + outwards, − inwards. Height (seen from the side): + hill, − valley.</p>`
         + OL.edges.map((e2, k) => { const A = ((e2.a) + 1), B = ((e2.b) + 1), slope = v[`s${i}oc${k}`] === 1, curve = v[`s${i}og${k}`] === 1, vcur = v[`s${i}ov${k}`] === 1, cands = e2.glass ? [] : matchCandidates(f, v, i, k), key = `${i}:o:${k}`;
           const hh = v[`s${i}oh${k}`] ?? 0, sum = [e2.glass ? 'on the glass' : slope ? `slope ${num(show('len', v[`s${i}os${k}`] ?? 3, u))} ${lenU}` : 'cliff', curve ? `bulge ${num(show('len', v[`s${i}ob${k}`] ?? 0, u))}` : '', vcur ? (hh > 0 ? `hill ${num(show('len', hh, u))}` : hh < 0 ? `valley ${num(show('len', -hh, u))}` : 'curve') : ''].filter(Boolean).join(' · ');
@@ -42,9 +46,11 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
           ${e2.glass ? '' : `<div class="ss-grow${slope ? ' ss-grow-o' : ''}"><span class="ss-gname">Edge</span>${sw(`data-oslope="${i}:${k}"`, slope, 'Cliff', 'Slope', `Slope on side ${A}–${B}`)}${slope ? field(`s${i}os${k}`, 'Slope width') : ''}</div>`}
           <div class="ss-grow${curve ? ' ss-grow-o3' : ''}"><span class="ss-gname">From above</span>${sw(`data-ocurve="${i}:${k}"`, curve, 'Straight', 'Curve', `Curve seen from above on side ${A}–${B}`)}${curve ? field(`s${i}ob${k}`, 'Bulge') + field(`s${i}oe${k}`, `From ${A}`) + mid(`data-oemid="${i}:${k}"`, 'The top of the bulge') : ''}</div>
           ${L.surf === 2 && !cyl ? `<div class="ss-grow${vcur ? ' ss-grow-o3' : ''}"><span class="ss-gname">From the side</span>${sw(`data-ovcurve="${i}:${k}"`, vcur, 'Straight', 'Curve', `Hill or valley on side ${A}–${B}`)}${vcur ? field(`s${i}oh${k}`, 'Height') + field(`s${i}ot${k}`, `From ${A}`) + mid(`data-ovmid="${i}:${k}"`, 'The top of the hill') : ''}</div>` : ''}
+          ${L.surf === 2 && !cyl ? `<button type="button" class="sz-mini ss-padd" data-oadd="${i}:${k}" ${L.lockH ? 'disabled' : ''}>+ Add a point</button>` : ''}
           ${e2.glass ? '' : `<div class="ss-otools"><button type="button" class="sz-mini" data-opar="${i}:${k}" ${L.lockH ? 'disabled' : ''} title="Make this side parallel to the nearest glass">∥ Parallel to the glass</button>
           <label class="ss-match">Match with <select data-omatch="${i}:${k}" ${L.lockH || !cands.length ? 'disabled' : ''}>${cands.length ? `<option value="">choose a layer</option>${cands.map((c) => `<option value="${c.j}:${c.kk}">Layer ${c.j + 1} (side ${((c.kk) + 1)}–${(((c.kk + 1) % readOutline(v, c.j).corners.length) + 1)})</option>`).join('')}` : '<option>No layer to match here</option>'}</select></label></div>`}</div></details>`; }).join('')
         + `<button type="button" class="sz-mini ss-padd" data-oreset="${i}" ${L.lockH ? 'disabled' : ''}>↺ Reset layer</button>`;
+    if (inside) return body;
     return `<details class="ss-mids" data-ofold="${i}"${OL && OPENO.has(i) ? ' open' : ''}><summary>Layer shape <small>(${OL ? `${OL.corners.length} corners` : 'the whole floor'})</small></summary><div class="ss-sgrps">${body}</div></details>`;
   };
   const layerHtml = layers.map((L) => {
@@ -54,7 +60,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     if (L.surf === 0) depth = field(`s${i}d`, L.smooth ? 'Top height' : 'Depth');
     else if (cyl && L.surf === 1) depth = field(`s${i}w`, L.smooth ? 'Top at the wall' : 'Depth at the wall') + field(`s${i}c`, L.smooth ? 'Top in the centre' : 'Depth in the centre');
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, L.smooth ? 'Top at the back' : 'Depth at the back') + field(`s${i}f`, L.smooth ? 'Top at the front' : 'Depth at the front');
-    else if (f && outlineOf(f, v, i)) depth = `<p class="ss-gaphelp">The depths of this layer are on the corners of its outline: see "Layer shape".</p>`;
+    else if (f && outlineOf(f, v, i)) { const OLs = outlineOf(f, v, i)!; depth = shapeCorners(L, OLs) + `<details class="ss-mids" data-fold="${i}"${OPENF.has(i) || OPENO.has(i) ? ' open' : ''}><summary>Side points <small>(${OLs.corners.length} points, layer shape)</small></summary><div class="ss-sgrps">${outlineFold(L, true)}</div></details>`; }
     else if (f) {
       // the points along each side: its own group with a Curved switch, a row per point (depth, place, ×) and "+ Add"
       const total = f.keys.reduce((a, _, j) => a + Math.max(0, Math.round(v[`s${i}a${j}N`] ?? 0)), 0);
@@ -77,7 +83,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lockV ? 'disabled' : ''}>${s}</button>`).join('')}</div>
       ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lockV ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(the numbers are the height of the top, from the glass; the layer fills up to it)</small></button>` : ''}
-      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${outlineFold(L).replace(/<input id="in-([^"]+)"/g, (m) => (L.lockH ? `${m} readonly` : m))}${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
+      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$|o[sbet]\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${f && L.surf === 2 && !cyl && outlineOf(f, v, i) ? '' : outlineFold(L).replace(/<input id="in-([^"]+)"/g, (m) => (L.lockH ? `${m} readonly` : m))}${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
     : `<p class="ss-tank-line ss-need">First the tank: fill in its shape and size here (it is shared with Tank size).</p>`;
@@ -183,6 +189,19 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       if (why) return [q, why]; }
     return [P0, ''];
   };
+  // a new corner exactly where you point ON a side (also on a curve); each half keeps its part of the curve
+  const insertCorner = (Lo: ReturnType<typeof layersOf>[number], j: number, P0: P) => { if (!f) return; const O = readOutline(v, Lo.i), OLn = outlineOf(f, v, Lo.i)!, ed2 = OLn.edges[j], m3 = OLn.poly.length;
+          // a new corner exactly where you tapped ON the side (also on a curve); each half keeps its part of the curve
+          let best: P = OLn.poly[ed2.from], bd = Infinity; for (let z = ed2.from; z < ed2.to; z++) { const a3 = OLn.poly[z], b3 = OLn.poly[(z + 1) % m3], ex = b3[0] - a3[0], ey = b3[1] - a3[1], t3 = Math.min(1, Math.max(0, ((P0[0] - a3[0]) * ex + (P0[1] - a3[1]) * ey) / (ex * ex + ey * ey || 1))), q3: P = [a3[0] + ex * t3, a3[1] + ey * t3], d3 = Math.hypot(q3[0] - P0[0], q3[1] - P0[1]); if (d3 < bd) { bd = d3; best = q3; } }
+          const A = O.corners[j], B = O.corners[(j + 1) % O.corners.length], fnL = thicknessFn(f, v, Lo), dNew = fnL ? Math.max(0, fnL(best)) : undefined;
+          const half = (a3: P, b3: P): OSide => { if (O.sides[j].g !== 1) return { ...O.sides[j], g: undefined, b: undefined, e: undefined };   // the bulge of each half: how far the old curve is from its new straight line
+            const mid: P = [(a3[0] + b3[0]) / 2, (a3[1] + b3[1]) / 2]; let nx = b3[1] - a3[1], ny = -(b3[0] - a3[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+            let far = 0; for (let z = ed2.from; z <= ed2.to; z++) { const q3 = OLn.poly[z % m3], along = ((q3[0] - a3[0]) * (b3[0] - a3[0]) + (q3[1] - a3[1]) * (b3[1] - a3[1])) / (nl * nl); if (along < 0.05 || along > 0.95) continue; const off = (q3[0] - mid[0]) * nx + (q3[1] - mid[1]) * ny; if (Math.abs(off) > Math.abs(far)) far = off; }
+            const cx3 = O.corners.reduce((a4, q) => a4 + q[0], 0) / O.corners.length, cy3 = O.corners.reduce((a4, q) => a4 + q[1], 0) / O.corners.length, out = (mid[0] - cx3) * nx + (mid[1] - cy3) * ny >= 0 ? 1 : -1;
+            return { ...O.sides[j], g: Math.abs(far) > 0.2 ? 1 : undefined, b: Math.round(far * out * 10) / 10, e: undefined }; };
+          const s1 = half(A, best), s2 = half(best, B);
+          O.corners.splice(j + 1, 0, best); O.sides[j] = s1; O.sides.splice(j + 1, 0, s2); O.depths.splice(j + 1, 0, dNew);
+          setOutline(v, Lo.i, O.corners, O.sides, O.depths); };
   // START SHAPING: the outline starts on the inside corners of the glass. An own-shape layer keeps its look: the corners take
   // its corner depths, and its points along the tank sides (with their curves) become corners of the outline
   const ensureOutline = (i: number) => { if (!f || outlineOf(f, v, i)) return; const c0 = startOutline(f), L0 = layersOf(v)[i], fn0 = L0 ? thicknessFn(f, v, L0) : null;
@@ -198,7 +217,11 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       sp.at.forEach((pos, k) => { const x = pos / len; corners.push([q[0] + (b[0] - q[0]) * x, q[1] + (b[1] - q[1]) * x]); depths.push(sp.d[k]); sides.push(gapSide(k + 1)); });
     });
     setOutline(v, i, corners, sides, depths); };
-  box.querySelector<HTMLButtonElement>('[data-outedit]')?.addEventListener('click', () => { OUTEDIT = !OUTEDIT; if (OUTEDIT) { ensureOutline(layersOf(v)[SEL]?.i ?? 0); OPENO.add(SEL); } anchor = '[data-top]'; rebuild(); });
+  // just switching Edit layer shape on and off changes nothing: a shape you did not touch is taken away again
+  const snapO = (i: number) => JSON.stringify(Object.keys(v).filter((k) => new RegExp(`^s${i}o`).test(k)).sort().map((k) => [k, v[k]]));
+  const tryOutline = (i: number) => { if (!f || outlineOf(f, v, i)) return; ensureOutline(i); UNTOUCHED.set(i, snapO(i)); };
+  const dropUntouched = (keep = -1) => { UNTOUCHED.forEach((snap, i) => { if (i === keep) return; if (snapO(i) === snap) setOutline(v, i, null); UNTOUCHED.delete(i); }); };
+  box.querySelector<HTMLButtonElement>('[data-outedit]')?.addEventListener('click', () => { OUTEDIT = !OUTEDIT; if (OUTEDIT) { tryOutline(layersOf(v)[SEL]?.i ?? 0); OPENO.add(SEL); } else dropUntouched(); save(st); anchor = '[data-top]'; rebuild(); });
   box.querySelectorAll<HTMLButtonElement>('[data-ostart]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ostart!; ensureOutline(i); SEL = i; OUTEDIT = true; OPENO.add(i); rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-oreset]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.oreset!; setOutline(v, i, null); SEL = i; rebuild(); }));
   const flipSide = (attr: string, key: string, valKey: string, start: number) => box.querySelectorAll<HTMLButtonElement>(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
@@ -212,6 +235,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     if (d.open) { OPENA.add(key); d.parentElement?.querySelectorAll<HTMLDetailsElement>(':scope > details.ss-acc[open]').forEach((o) => { if (o !== d) { o.open = false; OPENA.delete(o.dataset.acc!); } }); } else OPENA.delete(key); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ocurve]').forEach((b) => b.addEventListener('click', () => { const [i, k] = b.dataset.ocurve!.split(':').map(Number);   // its top starts in the middle
     if (v[`s${i}og${k}`] !== 1) { const O = readOutline(v, i), A = O.corners[k], B = O.corners[(k + 1) % O.corners.length]; v[`s${i}oe${k}`] = Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 2 * 10) / 10; } else delete v[`s${i}oe${k}`]; }, true));   // (runs before the switch flips)
+  box.querySelectorAll<HTMLButtonElement>('[data-oadd]').forEach((b) => b.addEventListener('click', () => { const [i, k] = b.dataset.oadd!.split(':').map(Number), O = readOutline(v, i), A = O.corners[k], B = O.corners[(k + 1) % O.corners.length];
+    insertCorner(layersOf(v)[i], k, [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]); SEL = i; OPENF.add(i); OPENA.add(`${i}:o:${k}`); rebuild(); }));   // a new point in the middle of the side
   box.querySelectorAll<HTMLButtonElement>('[data-ocmid]').forEach((b) => b.addEventListener('click', () => { const [i, k] = b.dataset.ocmid!.split(':').map(Number), O = readOutline(v, i), n = O.corners.length, a = O.corners[(k + n - 1) % n], c = O.corners[(k + 1) % n];
     O.corners[k] = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; setOutline(v, i, O.corners, O.sides, O.depths); SEL = i; OPENO.add(i); rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-oemid]').forEach((b) => b.addEventListener('click', () => { const [i, k] = b.dataset.oemid!.split(':').map(Number), O = readOutline(v, i), A = O.corners[k], B = O.corners[(k + 1) % O.corners.length];
@@ -244,7 +269,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const svgXY = (e: PointerEvent): P => { const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width; return [(e.clientX - r.left) * sc, (e.clientY - r.top) * sc]; };
     topBox.addEventListener('pointerdown', (e) => {
       const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
-      if (ts !== null) { e.preventDefault(); SEL = +ts; if (OUTEDIT) { ensureOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
+      if (ts !== null) { e.preventDefault(); SEL = +ts; if (OUTEDIT) { dropUntouched(layersOf(v)[SEL].i); tryOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
       if (hl !== null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); return; }
       const oc = tg.getAttribute('data-oc'), oe = tg.getAttribute('data-oe'), ob = tg.getAttribute('data-ob'), os = tg.getAttribute('data-os'), ovt = tg.getAttribute('data-ovt');
       if ((oc ?? oe ?? ob ?? os ?? ovt) !== null && TOPMAP) { const Lo = layersOf(v)[SEL]; if (!Lo) return; e.preventDefault();
@@ -252,18 +277,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
         const O = readOutline(v, Lo.i);
         if (oc !== null && dbl2) { if (O.corners.length > 3) { O.corners.splice(+oc, 1); O.sides.splice(+oc, 1); O.depths.splice(+oc, 1); setOutline(v, Lo.i, O.corners, O.sides, O.depths); anchor = '[data-top]'; rebuild(); } else if (thint) thint.textContent = 'An outline needs at least 3 corners.'; return; }
         if (oe !== null && !dbl2) { tO = { mode: 'edge', j: +oe, i: Lo.i, c0: O.corners.map((q) => [...q] as P), p0: TOPMAP.inv(...svgXY(e)) }; topBox.setPointerCapture(e.pointerId); return; }   // grab a side: it moves in or out
-        if (oe !== null) { const j = +oe, OLn = outlineOf(f, v, Lo.i)!, ed2 = OLn.edges[j], P0 = TOPMAP.inv(...svgXY(e)), m3 = OLn.poly.length;
-          // a new corner exactly where you tapped ON the side (also on a curve); each half keeps its part of the curve
-          let best: P = OLn.poly[ed2.from], bd = Infinity; for (let z = ed2.from; z < ed2.to; z++) { const a3 = OLn.poly[z], b3 = OLn.poly[(z + 1) % m3], ex = b3[0] - a3[0], ey = b3[1] - a3[1], t3 = Math.min(1, Math.max(0, ((P0[0] - a3[0]) * ex + (P0[1] - a3[1]) * ey) / (ex * ex + ey * ey || 1))), q3: P = [a3[0] + ex * t3, a3[1] + ey * t3], d3 = Math.hypot(q3[0] - P0[0], q3[1] - P0[1]); if (d3 < bd) { bd = d3; best = q3; } }
-          const A = O.corners[j], B = O.corners[(j + 1) % O.corners.length], fnL = thicknessFn(f, v, Lo), dNew = fnL ? Math.max(0, fnL(best)) : undefined;
-          const half = (a3: P, b3: P): OSide => { if (O.sides[j].g !== 1) return { ...O.sides[j], g: undefined, b: undefined, e: undefined };   // the bulge of each half: how far the old curve is from its new straight line
-            const mid: P = [(a3[0] + b3[0]) / 2, (a3[1] + b3[1]) / 2]; let nx = b3[1] - a3[1], ny = -(b3[0] - a3[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-            let far = 0; for (let z = ed2.from; z <= ed2.to; z++) { const q3 = OLn.poly[z % m3], along = ((q3[0] - a3[0]) * (b3[0] - a3[0]) + (q3[1] - a3[1]) * (b3[1] - a3[1])) / (nl * nl); if (along < 0.05 || along > 0.95) continue; const off = (q3[0] - mid[0]) * nx + (q3[1] - mid[1]) * ny; if (Math.abs(off) > Math.abs(far)) far = off; }
-            const cx3 = O.corners.reduce((a4, q) => a4 + q[0], 0) / O.corners.length, cy3 = O.corners.reduce((a4, q) => a4 + q[1], 0) / O.corners.length, out = (mid[0] - cx3) * nx + (mid[1] - cy3) * ny >= 0 ? 1 : -1;
-            return { ...O.sides[j], g: Math.abs(far) > 0.2 ? 1 : undefined, b: Math.round(far * out * 10) / 10, e: undefined }; };
-          const s1 = half(A, best), s2 = half(best, B);
-          O.corners.splice(j + 1, 0, best); O.sides[j] = s1; O.sides.splice(j + 1, 0, s2); O.depths.splice(j + 1, 0, dNew);
-          setOutline(v, Lo.i, O.corners, O.sides, O.depths); anchor = '[data-top]'; rebuild(); return; }
+        if (oe !== null) { insertCorner(Lo, +oe, TOPMAP.inv(...svgXY(e))); anchor = '[data-top]'; rebuild(); return; }
         tO = { mode: oc !== null ? 'corner' : ob !== null ? 'bulge' : ovt !== null ? 'vtop' : 'slope', j: +(oc ?? ob ?? ovt ?? os)!, i: Lo.i }; topBox.setPointerCapture(e.pointerId); return; }
       const pt = tg.getAttribute('data-tpt'), ed = tg.getAttribute('data-tedge'), tgp = tg.getAttribute('data-tgap'), Ly = layersOf(v)[SEL];
       if (tgp !== null && Ly) { e.preventDefault(); const [j, g] = tgp.split(':').map(Number), cuts = [0, ...sidePts(v, Ly.i, j).at, sideLen(f, j)];
