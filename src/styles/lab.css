@@ -557,3 +557,29 @@ html.ps-open { overflow: hidden; }
 /* Side x-y rows: the labels fit their boxes (20 Dec) */
 .lab .ss-row2 .ss-f2 { width: 5.4rem; }
 .lab .ss-row2 .ss-f2 label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
+/* Side, Edge and Above switches: always shown, one under the other, under the boxes (20 Dec) */
+.lab .ss-stack { display: flex; flex-direction: column; gap: .15rem; margin: .2rem 0 0 1.6rem; }
+.lab .ss-stack .ss-lb { flex-wrap: wrap; align-items: flex-end; }
+.lab .ss-stack .ss-lt { min-width: 4.4rem; }
+/* the switch rows: label close to its switch, boxes and the middle button in one row (20 Dec) */
+.lab .ss-stack .ss-lb { flex-wrap: nowrap; gap: .35rem; align-items: flex-end; }
+.lab .ss-stack .ss-lt { min-width: 0; width: 3.1rem; padding-bottom: .4rem; }
+.lab .ss-stack .ss-f2 { width: 4.5rem; }
+.lab .ss-stack .ss-mid { flex: none; }
+/* Topography: one fold per side that holds the three switches (20 Dec) */
+.lab .ss-topo { margin: .2rem 0 0 1.6rem; }
+.lab .ss-topo > summary { font: 600 .8rem var(--head); color: var(--water); cursor: pointer; list-style: none; padding: .15rem 0; }
+.lab .ss-topo > summary::-webkit-details-marker { display: none; }
+.lab .ss-topo > summary::before { content: "▸ "; }
+.lab .ss-topo[open] > summary::before { content: "▾ "; }
+.lab .ss-topo .ss-stack { margin-left: 0; }
+.lab .ss-stack .ss-lt { width: 4.6rem; white-space: nowrap; }
+/* Vertical / Horizontal inside Topography (not folds); Parallel and Match outside it (20 Dec) */
+.lab .ss-grp { margin: .3rem 0 .1rem; }
+.lab .ss-gh { font: 700 .78rem var(--head); color: var(--muted, inherit); margin-bottom: .15rem; }
+.lab .ss-topo .ss-grp .ss-lb { flex-wrap: nowrap; gap: .35rem; align-items: flex-end; padding: .1rem 0; }
+.lab .ss-topo .ss-grp .ss-f2 { width: 4.5rem; }
+.lab .ss-topo .ss-grp .ss-mid { flex: none; margin-bottom: .2rem; }
+.lab .ss-pm { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .35rem 0 0 1.6rem; }
+.lab .ss-side2 > .ss-pm + * { margin-top: 0; }
+.lab .ss-pm .ss-match { white-space: nowrap; display: inline-flex; gap: .3rem; align-items: center; }
