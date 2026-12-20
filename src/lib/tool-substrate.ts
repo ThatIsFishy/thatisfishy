@@ -20,6 +20,9 @@ const UNTOUCHED = new Map<number, string>();   // layer shapes made only by swit
 const OPENO = new Set<number>();   // open "Layer shape" folds
 const OPENF = new Set<number>();
 const OPENA = new Set<string>();
+// the cliff (a straight drop) and the slope (a ramp) as small icons
+const CLIFF_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><title>Cliff: the edge drops straight down</title><path d="M2 13h6V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+const SLOPE_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><title>Slope: the edge runs down gently</title><path d="M2 13L13 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2 13h11" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/></svg>`;
 const TOPO = new Map<string, boolean>();   // Topography folds: open or closed as he left them (default: open when a switch is on)
 let preDrag = '';   // the values before a drag: the card is rebuilt only when something moved
 const SHUTF = new Set<number>();   // Side points lists closed by hand (an Own shape list starts open)
@@ -68,17 +71,17 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const rows = O.edges.map((e2, k) => {
       const A = RO.corners[k], B = RO.corners[(k + 1) % n], len = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = ((k + 1) % n) + 1;
       const vcur = v[`s${i}ov${k}`] === 1, slope = v[`s${i}oc${k}`] === 1, bulge = v[`s${i}og${k}`] === 1, mkey = `${i}:m:${k}`, del = DELASK === `${i}:${k}`;
-      const head = `<div class="ss-sh2"><b>Side ${k + 1}-${nx}</b></div>`;   // sides are named by their points only (20 Dec)
-      const lineA = `<div class="ss-la">${own ? sm(`s${i}od${k}`, L.smooth ? `Point ${k + 1}, top` : `Point ${k + 1}`) : `<span class="ss-nodepth">Point ${k + 1}</span>`}
+      const head = `<div class="ss-sh2 ss-name"><b><span class="ss-w1">Side</span> <span class="ss-w2">${k + 1}-${nx}</span></b></div>`;   // sides are named by their points only (20 Dec)
+      const lineA = `<div class="ss-la">${own ? sm(`s${i}od${k}`, L.smooth ? `Point ${k + 1} top` : `Point ${k + 1} depth`) : `<span class="ss-nodepth">Point ${k + 1}</span>`}
         <div class="ss-f2"><label for="ol-${i}-${k}">Side ${k + 1}-${nx} (${lenU})</label><input id="ol-${i}-${k}" type="text" inputmode="decimal" data-olen="${i}:${k}" value="${num(show('len', len, u))}" ${lockH ? 'readonly' : ''} title="The length of this side: typing it moves point ${k + 1} along the side, point ${nx} stays"></div>
         ${del ? `<span class="ss-ask">Delete point ${k + 1}? <button type="button" class="sz-mini" data-odelyes="${i}:${k}">Yes</button><button type="button" class="sz-mini" data-odelno>No</button></span>`
           : mid(`data-ocmid="${i}:${k}"`, `Point ${k + 1}`, lockH) + `<button type="button" class="sz-ic sz-x" data-odel="${i}:${k}" aria-label="Delete point ${k + 1}" ${lockH || n <= 3 ? 'disabled' : ''}>×</button>`}</div>`;
       const vertical = own ? `<div class="ss-grp"><div class="ss-gh">Vertical</div><div class="ss-lb">${seg(`data-ovset="${i}:${k}`, vcur, '—', '⌒', lockV, `Straight or a hill / valley between ${k + 1} and ${nx}`)}${vcur ? sm(`s${i}oh${k}`, 'Height') + sm(`s${i}ot${k}`, `At, from ${k + 1}`) + mid(`data-ovmid="${i}:${k}"`, 'The top of the hill', lockH) : ''}</div></div>` : '';
-      const horizontal = `<div class="ss-grp"><div class="ss-gh">Horizontal</div><div class="ss-lb">${seg(`data-ocset="${i}:${k}`, slope, 'Cliff', 'Slope', lockH, `Cliff or slope between ${k + 1} and ${nx}`)}${slope ? sm(`s${i}os${k}`, 'Width') : ''}</div><div class="ss-lb">${seg(`data-ogset="${i}:${k}`, bulge, '—', '⌒', lockH, `Straight or curved seen from above between ${k + 1} and ${nx}`)}${bulge ? sm(`s${i}ob${k}`, 'Bulge') + sm(`s${i}oe${k}`, `At, from ${k + 1}`) + mid(`data-oemid="${i}:${k}"`, 'The top of the bulge', lockH) : ''}</div></div>`;
+      const horizontal = `<div class="ss-grp"><div class="ss-gh">Horizontal</div><div class="ss-hrow"><div class="ss-hc">${seg(`data-ocset="${i}:${k}`, slope, CLIFF_ICON, SLOPE_ICON, lockH, `Cliff or slope between ${k + 1} and ${nx}`)}${slope ? sm(`s${i}os${k}`, 'Width') : ''}</div><div class="ss-hc">${seg(`data-ogset="${i}:${k}`, bulge, '—', '⌒', lockH, `Straight or curved seen from above between ${k + 1} and ${nx}`)}<div class="ss-hb">${bulge ? sm(`s${i}ob${k}`, 'Bulge') + sm(`s${i}oe${k}`, `At, from ${k + 1}`) + mid(`data-oemid="${i}:${k}"`, 'The top of the bulge', lockH) : ''}</div></div></div></div>`;
       const cands = e2.glass ? [] : matchCandidates(f, v, i, k);
       const pm = e2.glass ? '' : `<div class="ss-lb ss-pm"><button type="button" class="sz-mini" data-opar="${i}:${k}" ${lockH ? 'disabled' : ''}>∥ Parallel to the glass</button><label class="ss-match">Match with <select data-omatch="${i}:${k}" ${lockH || !cands.length ? 'disabled' : ''}>${cands.length ? `<option value="">choose a layer</option>${cands.map((c) => `<option value="${c.j}:${c.kk}">Layer ${c.j + 1} (side ${c.kk + 1} → ${((c.kk + 1) % readOutline(v, c.j).corners.length) + 1})</option>`).join('')}` : '<option>No layer to match here</option>'}</select></label></div>`;
       const tkey = `${i}:${k}`, topoOpen = TOPO.has(tkey) ? TOPO.get(tkey) : (vcur || slope || bulge);
-      return `<div class="ss-side2">${head}<div class="ss-row2">${lineA}</div><details class="ss-topo" data-topo="${tkey}"${topoOpen ? ' open' : ''}><summary>Topography</summary>${vertical}${horizontal}</details>${pm}</div>`
+      return `<div class="ss-side2">${head}<div class="ss-body"><div class="ss-row2">${lineA}</div><details class="ss-topo" data-topo="${tkey}"${topoOpen ? ' open' : ''}><summary>Topography</summary>${vertical}${horizontal}</details>${pm}</div></div>`
         // + point sits on the line between this row and the next: the new point goes between point ${k + 1} and point ${nx}
         + `<div class="ss-addline"><button type="button" class="ss-link" data-oadd="${i}:${k}" ${full || lockH ? 'disabled' : ''} title="A new point between ${k + 1} and ${nx}" aria-label="Add a point between ${k + 1} and ${nx}">+ point</button></div>`;
     }).join('');

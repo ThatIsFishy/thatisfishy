@@ -583,3 +583,19 @@ html.ps-open { overflow: hidden; }
 .lab .ss-pm { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .35rem 0 0 1.6rem; }
 .lab .ss-side2 > .ss-pm + * { margin-top: 0; }
 .lab .ss-pm .ss-match { white-space: nowrap; display: inline-flex; gap: .3rem; align-items: center; }
+
+/* One side: the name in a left column, a line, then the function column (20 Dec) */
+.lab .ss-side2 { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); column-gap: .5rem; align-items: stretch; }
+.lab .ss-side2 > .ss-sh2 { grid-column: 1; grid-row: 1; align-self: stretch; padding: .1rem .3rem; border-right: 1px solid var(--line); display: block; text-align: center; }
+.lab .ss-side2 > .ss-sh2 b { display: block; white-space: nowrap; font-size: .82rem; text-align: center; }
+.lab .ss-side2 > .ss-sh2 .ss-w1, .lab .ss-side2 > .ss-sh2 .ss-w2 { display: block; }
+.lab .ss-row2 .ss-f2 label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+.lab .ss-side2 > .ss-body { grid-column: 2; grid-row: 1; min-width: 0; }
+/* Horizontal: Cliff / Slope and Bulge switches side by side, each with its boxes under it */
+.lab .ss-hrow { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: flex-start; }
+.lab .ss-hc { display: flex; flex-direction: column; gap: .25rem; align-items: flex-start; }
+.lab .ss-hc .ss-seg2 { margin-bottom: 0; }
+.lab .ss-hb { display: flex; flex-wrap: wrap; gap: .35rem; align-items: flex-end; }
+/* the cliff / slope icons */
+.lab .ss-seg2 svg { display: block; }
+.lab .ss-seg2 button { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8rem; padding-inline: .35rem; }
