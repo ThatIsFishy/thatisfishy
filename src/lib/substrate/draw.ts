@@ -91,9 +91,16 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
   }
   const eye: P = [c2[0] + dx * (hit + 16), c2[1] + dy * (hit + 16)];
   out += `<line x1="${eye[0].toFixed(1)}" y1="${eye[1].toFixed(1)}" x2="${(eye[0] - dx * 18).toFixed(1)}" y2="${(eye[1] - dy * 18).toFixed(1)}" class="ss-look" marker-end="url(#ss-arr)"/><circle cx="${eye[0].toFixed(1)}" cy="${eye[1].toFixed(1)}" r="5" class="ss-eye"><title>You look from here</title></circle>`;
-  // "Front" at the front
-  const fr = T([C[0] + f.dir[0] * ((f.hi - f.lo) / 2 - 40 / k), C[1] + f.dir[1] * ((f.hi - f.lo) / 2 - 40 / k)]);   // "Front" just inside the front glass
-  if (f.shape !== 2) out += `<text x="${fr[0]}" y="${fr[1]}" class="ss-front" text-anchor="middle" dominant-baseline="central">Front</text>`;
+  // the four sides are named at the EDGE of the drawing, in the direction they face (20 Dec, his idea): the front is the
+  // way the view is turned now (Front / Right / Back / Left buttons); the names move with the turn
+  if (f.shape !== 2) {
+    const cs = T([(minx + maxx) / 2, (miny + maxy) / 2]), fd = f.dir, rd: P = [fd[1], -fd[0]], m = 14;
+    const edgeAt = (d: P): P => { let t = Infinity; const lim = (c: number, dv: number, lo: number, hi: number) => { if (Math.abs(dv) < 1e-9) return; t = Math.min(t, dv > 0 ? (hi - c) / dv : (lo - c) / dv); };
+      lim(cs[0], d[0], m, W - m); lim(cs[1], d[1], m, Hh - m); return [cs[0] + d[0] * t, cs[1] + d[1] * t]; };
+    ([['Front', fd], ['Back', [-fd[0], -fd[1]]], ['Right', rd], ['Left', [-rd[0], -rd[1]]]] as [string, P][]).forEach(([nm, d]) => {
+      const e = edgeAt(d), anc = Math.abs(d[0]) > Math.abs(d[1]) ? (d[0] > 0 ? 'end' : 'start') : 'middle';
+      out += `<text x="${e[0].toFixed(1)}" y="${e[1].toFixed(1)}" class="ss-front ss-edgename" text-anchor="${anc}" dominant-baseline="central">${nm}</text>`; });
+  }
   // the chosen layer: depths at its corners; its points along the sides (drag along the side, double-tap = remove),
   // the gaps between them ("20 | 20"); double-tap a side to add a point there
   const L = S.layers[sel]; if (outEdit && L) out += outlineHandles(f, v, L, OL, T, k, u);

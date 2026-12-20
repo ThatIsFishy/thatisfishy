@@ -553,3 +553,7 @@ html.ps-open { overflow: hidden; }
 .lab .ss-addline::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
 .lab .ss-addline .ss-link { position: relative; background: color-mix(in srgb, var(--water) 5%, var(--surface)); border: 1px solid var(--line); border-radius: 999px; padding: .05rem .6rem; }
 .lab .ss-addline .ss-link:not(:disabled):hover { border-color: var(--water); }
+
+/* Side x-y rows: the labels fit their boxes (20 Dec) */
+.lab .ss-row2 .ss-f2 { width: 5.4rem; }
+.lab .ss-row2 .ss-f2 label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }

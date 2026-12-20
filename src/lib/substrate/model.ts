@@ -256,7 +256,7 @@ export function outlineOf(f: Floor, v: Values, i: number): Outline | null {
       if (hasD) pd.push(Math.max(0, vh ? gapCurve(od[k]!, od[(k + 1) % n]!, t, vp, vh) : od[k]! + (od[(k + 1) % n]! - od[k]!) * t)); }
     const mid: P = [a[0] + (b[0] - a[0]) * pk + nx * bulge * 0.98, a[1] + (b[1] - a[1]) * pk + ny * bulge * 0.98];
     const glass = !inside(mid, f.inner) || f.inner.some((p0, z) => { const p1 = f.inner[(z + 1) % f.inner.length]; return segDist(mid, p0, p1) < 0.6; });
-    edges.push({ a: k, b: (k + 1) % n, from, to: from + steps, slope: !glass && v[`s${i}oc${k}`] === 1 ? Math.max(0.1, v[`s${i}os${k}`] ?? 3) : 0, glass });
+    edges.push({ a: k, b: (k + 1) % n, from, to: from + steps, slope: v[`s${i}oc${k}`] === 1 ? Math.max(0.1, v[`s${i}os${k}`] ?? 3) : 0, glass });
   });
   return { corners, poly, pd: hasD ? pd : null, edges };
 }

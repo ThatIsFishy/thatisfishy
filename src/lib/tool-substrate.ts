@@ -20,6 +20,7 @@ const UNTOUCHED = new Map<number, string>();   // layer shapes made only by swit
 const OPENO = new Set<number>();   // open "Layer shape" folds
 const OPENF = new Set<number>();
 const OPENA = new Set<string>();
+let preDrag = '';   // the values before a drag: the card is rebuilt only when something moved
 const SHUTF = new Set<number>();   // Side points lists closed by hand (an Own shape list starts open)
 let DELASK = '';   // the point waiting for "Delete point N? Yes / No"   // the side rows that are open ("layer:t|o:side")   // the layers whose "Points along the sides" fold is open (kept while the card is drawn again)   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
 export function renderSubstrate(box: HTMLElement, st: Store, name: string, onChange: () => void, ctx: Ctx = {}) {
@@ -64,15 +65,15 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const mid = (attr: string, what: string, lock: boolean) => `<button type="button" class="sz-ic ss-mid" ${attr} title="${what} back to the middle" aria-label="${what} back to the middle" ${lock ? 'disabled' : ''}>${CEN}</button>`;
     const sm = (k: string, label: string) => field(k, label).replace('<div>', '<div class="ss-f2">');
     const rows = O.edges.map((e2, k) => {
-      const A = RO.corners[k], B = RO.corners[(k + 1) % n], len = Math.hypot(B[0] - A[0], B[1] - A[1]), where = sideWhere(f, A, B, e2.glass), nx = ((k + 1) % n) + 1;
+      const A = RO.corners[k], B = RO.corners[(k + 1) % n], len = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = ((k + 1) % n) + 1;
       const vcur = v[`s${i}ov${k}`] === 1, slope = v[`s${i}oc${k}`] === 1, bulge = v[`s${i}og${k}`] === 1, mkey = `${i}:m:${k}`, del = DELASK === `${i}:${k}`;
-      const head = `<div class="ss-sh2"><span class="ss-pn">${k + 1}.</span><b>${esc(where)}</b><small>${k + 1} → ${nx}${e2.glass ? ' · on the glass' : ''}</small></div>`;
-      const lineA = `<div class="ss-la">${own ? sm(`s${i}od${k}`, L.smooth ? `${k + 1}, top` : `${k + 1}, depth`) : `<span class="ss-nodepth">Point ${k + 1}</span>`}
-        <div class="ss-f2"><label for="ol-${i}-${k}">${k + 1} → ${nx} (${lenU})</label><input id="ol-${i}-${k}" type="text" inputmode="decimal" data-olen="${i}:${k}" value="${num(show('len', len, u))}" ${lockH ? 'readonly' : ''} title="The length of this side: typing it moves point ${nx} along the side"></div>
+      const head = `<div class="ss-sh2"><b>Side ${k + 1}-${nx}</b></div>`;   // sides are named by their points only (20 Dec)
+      const lineA = `<div class="ss-la">${own ? sm(`s${i}od${k}`, L.smooth ? `Point ${k + 1}, top` : `Point ${k + 1}`) : `<span class="ss-nodepth">Point ${k + 1}</span>`}
+        <div class="ss-f2"><label for="ol-${i}-${k}">Side ${k + 1}-${nx} (${lenU})</label><input id="ol-${i}-${k}" type="text" inputmode="decimal" data-olen="${i}:${k}" value="${num(show('len', len, u))}" ${lockH ? 'readonly' : ''} title="The length of this side: typing it moves point ${k + 1} along the side, point ${nx} stays"></div>
         ${del ? `<span class="ss-ask">Delete point ${k + 1}? <button type="button" class="sz-mini" data-odelyes="${i}:${k}">Yes</button><button type="button" class="sz-mini" data-odelno>No</button></span>`
           : mid(`data-ocmid="${i}:${k}"`, `Point ${k + 1}`, lockH) + `<button type="button" class="sz-ic sz-x" data-odel="${i}:${k}" aria-label="Delete point ${k + 1}" ${lockH || n <= 3 ? 'disabled' : ''}>×</button>`}</div>`;
       const lineB = own ? `<div class="ss-lb"><span class="ss-lt">Side</span>${seg(`data-ovset="${i}:${k}`, vcur, '—', '⌒', lockV, `Straight or a hill / valley between ${k + 1} and ${nx}`)}${vcur ? sm(`s${i}oh${k}`, 'Height') + sm(`s${i}ot${k}`, `At, from ${k + 1}`) + mid(`data-ovmid="${i}:${k}"`, 'The top of the hill', lockH) : ''}</div>` : '';
-      const lineC = e2.glass ? '' : `<div class="ss-lb"><span class="ss-lt">Edge</span>${seg(`data-ocset="${i}:${k}`, slope, 'Cliff', 'Slope', lockH, `Cliff or slope between ${k + 1} and ${nx}`)}${slope ? sm(`s${i}os${k}`, 'Width') : ''}</div>`;
+      const lineC = `<div class="ss-lb"><span class="ss-lt">Edge</span>${seg(`data-ocset="${i}:${k}`, slope, 'Cliff', 'Slope', lockH, `Cliff or slope between ${k + 1} and ${nx}`)}${slope ? sm(`s${i}os${k}`, 'Width') : ''}</div>`;
       const cands = e2.glass ? [] : matchCandidates(f, v, i, k);
       const more = `<details class="ss-more" data-more="${mkey}"${OPENA.has(mkey) ? ' open' : ''}><summary>⋯ more</summary><div class="ss-lb"><span class="ss-lt">Above</span>${seg(`data-ogset="${i}:${k}`, bulge, '—', '⌒', lockH, `Straight or curved seen from above between ${k + 1} and ${nx}`)}${bulge ? sm(`s${i}ob${k}`, 'Bulge') + sm(`s${i}oe${k}`, `At, from ${k + 1}`) + mid(`data-oemid="${i}:${k}"`, 'The top of the bulge', lockH) : ''}</div>
         ${e2.glass ? '' : `<div class="ss-lb"><button type="button" class="sz-mini" data-opar="${i}:${k}" ${lockH ? 'disabled' : ''}>∥ Parallel to the glass</button><label class="ss-match">Match with <select data-omatch="${i}:${k}" ${lockH || !cands.length ? 'disabled' : ''}>${cands.length ? `<option value="">choose a layer</option>${cands.map((c) => `<option value="${c.j}:${c.kk}">Layer ${c.j + 1} (side ${c.kk + 1} → ${((c.kk + 1) % readOutline(v, c.j).corners.length) + 1})</option>`).join('')}` : '<option>No layer to match here</option>'}</select></label></div>`}</details>`;
@@ -295,8 +296,9 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLInputElement>('[data-olen]').forEach((inp) => inp.addEventListener('change', () => { if (!f) return; const [i, k] = pair(inp, 'data-olen'), nn = parseNum(inp.value), want = nn == null ? null : st.unit === 'i' ? UNITS.len.from(nn) : nn;
     const O = readOutline(v, i), n = O.corners.length, A = O.corners[k], b2 = (k + 1) % n, B = O.corners[b2], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
     if (want === null || !(want > 0) || len < 1e-6) { rebuild(); return; }
-    let q: P = [A[0] + (B[0] - A[0]) * want / len, A[1] + (B[1] - A[1]) * want / len]; q = intoTank(f, q);
-    O.corners[b2] = q; setOutline(v, i, O.corners, O.sides, O.depths); SEL = i; anchor = `[data-olen="${i}:${k}"]`; rebuild(); }));
+    // Side x-y: typing its length moves point x (this row's point) along the side, closer to or further from point y, which stays put
+    let q: P = [B[0] + (A[0] - B[0]) * want / len, B[1] + (A[1] - B[1]) * want / len]; q = intoTank(f, q);
+    O.corners[k] = q; setOutline(v, i, O.corners, O.sides, O.depths); SEL = i; anchor = `[data-olen="${i}:${k}"]`; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-gap]').forEach((b) => b.addEventListener('click', () => { const [i, j, g] = b.dataset.gap!.split(':').map(Number);
     if (v[`s${i}a${j}g${g}`] === 1) { delete v[`s${i}a${j}g${g}`]; delete v[`s${i}a${j}h${g}`]; delete v[`s${i}a${j}e${g}`]; }
     else if (f) { const sp = sidePts(v, i, j), cuts = [0, ...sp.at, sideLen(f, j)]; v[`s${i}a${j}g${g}`] = 1; v[`s${i}a${j}h${g}`] = 2; v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; }   // a 2 cm hill, its top in the middle
@@ -327,18 +329,18 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
         const now2 = performance.now(), dbl2 = now2 - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl2 ? 0 : now2; tX = e.clientX; tY = e.clientY;
         const O = readOutline(v, Lo.i);
         if (oc !== null && dbl2) { void O; askDelete(thint, Lo.i, +oc, '[data-top]'); return; }
-        if (oe !== null && !dbl2) { tO = { mode: 'edge', j: +oe, i: Lo.i, c0: O.corners.map((q) => [...q] as P), p0: TOPMAP.inv(...svgXY(e)) }; topBox.setPointerCapture(e.pointerId); return; }   // grab a side: it moves in or out
+        if (oe !== null && !dbl2) { preDrag = JSON.stringify(v), tO = { mode: 'edge', j: +oe, i: Lo.i, c0: O.corners.map((q) => [...q] as P), p0: TOPMAP.inv(...svgXY(e)) }; topBox.setPointerCapture(e.pointerId); return; }   // grab a side: it moves in or out
         if (oe !== null) { if (O.corners.length >= maxShapePts(f)) { if (thint) thint.textContent = `This layer has the most points it can have (${maxShapePts(f)}).`; return; } insertCorner(Lo, +oe, TOPMAP.inv(...svgXY(e))); anchor = '[data-top]'; rebuild(); return; }
-        tO = { mode: oc !== null ? 'corner' : ob !== null ? 'bulge' : ovt !== null ? 'vtop' : 'slope', j: +(oc ?? ob ?? ovt ?? os)!, i: Lo.i }; topBox.setPointerCapture(e.pointerId); return; }
+        preDrag = JSON.stringify(v), tO = { mode: oc !== null ? 'corner' : ob !== null ? 'bulge' : ovt !== null ? 'vtop' : 'slope', j: +(oc ?? ob ?? ovt ?? os)!, i: Lo.i }; topBox.setPointerCapture(e.pointerId); return; }
       const pt = tg.getAttribute('data-tpt'), ed = tg.getAttribute('data-tedge'), tgp = tg.getAttribute('data-tgap'), Ly = layersOf(v)[SEL];
       if (tgp !== null && Ly) { e.preventDefault(); const [j, g] = tgp.split(':').map(Number), cuts = [0, ...sidePts(v, Ly.i, j).at, sideLen(f, j)];
-        tg2 = { j, g, a: cuts[g], b: cuts[g + 1], e0: gapTop(v, Ly.i, j, g, cuts[g], cuts[g + 1]) - cuts[g], x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
+        preDrag = JSON.stringify(v), tg2 = { j, g, a: cuts[g], b: cuts[g + 1], e0: gapTop(v, Ly.i, j, g, cuts[g], cuts[g + 1]) - cuts[g], x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
       if ((pt === null && ed === null) || !TOPMAP || !Ly) return;
       const now = performance.now(), dbl = now - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl ? 0 : now; tX = e.clientX; tY = e.clientY;
       e.preventDefault();
       if (pt !== null) { const [j, k] = pt.split(':').map(Number);
         if (dbl) { if (Ly.lockV) { if (thint) thint.textContent = 'Up and down is locked for this layer (side view), so its points cannot be removed.'; return; } delPoint(Ly.i, j, k); anchor = '[data-top]'; rebuild(); return; }
-        tl = { j, k, at: sidePts(v, Ly.i, j).at, x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
+        preDrag = JSON.stringify(v), tl = { j, k, at: sidePts(v, Ly.i, j).at, x0: e.clientX, y0: e.clientY, len: sideLen(f, j) }; topBox.setPointerCapture(e.pointerId); return; }
       if (ed !== null && dbl) { const j = +ed, A = TOPMAP.T(f.keys[j]), B = TOPMAP.T(f.keys[(j + 1) % f.keys.length]), P0 = svgXY(e), ex = B[0] - A[0], ey = B[1] - A[1];
         const tt = Math.min(1, Math.max(0, ((P0[0] - A[0]) * ex + (P0[1] - A[1]) * ey) / (ex * ex + ey * ey || 1)));
         if (addPoint(Ly.i, j, tt * sideLen(f, j))) { anchor = '[data-top]'; rebuild(); } else if (thint) thint.textContent = `No room for another point there (a ${num(show('len', sideLen(f, j), st.unit))} ${UNITS.len[st.unit]} side can have up to ${maxPts(sideLen(f, j))}).`; }
@@ -384,7 +386,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if (k2.startsWith(`s${Ly.i}a${j}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
-    const tEnd = () => { if (tl || tg2 || tO) { save(st); onChange(); } tl = null; tg2 = null; tO = null; if (thint && !thint.querySelector('[data-hyes]')) thint.textContent = EDIT() ? oIdle : tIdle; };   // a waiting "Delete point…?" stays
+    const tEnd = () => { if (tl || tg2 || tO) { save(st); onChange(); if (JSON.stringify(v) !== preDrag) rebuild(); } tl = null; /* the boxes show the new numbers; a click alone keeps the card as it is */ tg2 = null; tO = null; if (thint && !thint.querySelector('[data-hyes]')) thint.textContent = EDIT() ? oIdle : tIdle; };   // a waiting "Delete point…?" stays
     topBox.addEventListener('pointerup', tEnd); topBox.addEventListener('pointercancel', tEnd);
   }
   const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');
