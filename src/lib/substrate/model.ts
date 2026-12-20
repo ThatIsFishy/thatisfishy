@@ -89,6 +89,38 @@ export function setSide(v: Values, i: number, j: number, at: number[], d: number
   if (ord.length) v[`s${i}a${j}N`] = ord.length; else delete v[`s${i}a${j}N`];
 }
 // the old single middle point (s{i}m{j}) becomes 1 point in the middle of its side
+// ONE MODEL (20 Dec): every layer has a layer shape. The tank's corners (on the inside of the glass), its side points
+// (with their depth and hill / valley) and a curved front (as a bulge) become the shape's points.
+export function toShape(f: Floor, v: Values, i: number) {
+  if (f.shape === 2 || readOutline(v, i).corners.length >= 3) return;
+  const L0 = layersOf(v)[i], own = Math.round(v[`s${i}s`] ?? 0) === 2, fn0 = L0 && own ? thicknessFn(f, v, L0) : null;
+  const n = f.keys.length, ctr: P = [f.inner.reduce((a, q) => a + q[0], 0) / f.inner.length, f.inner.reduce((a, q) => a + q[1], 0) / f.inner.length];
+  const K = f.keys.map((q) => intoTank(f, [q[0] + (ctr[0] - q[0]) * 0.001, q[1] + (ctr[1] - q[1]) * 0.001]));   // each tank corner on the inside of the glass
+  const corners: P[] = [], depths: (number | undefined)[] = [], sides: OSide[] = [];
+  K.forEach((q, j) => { const b = K[(j + 1) % n], len = sideLen(f, j) || 1, inLen = Math.hypot(b[0] - q[0], b[1] - q[1]);
+    corners.push(q); depths.push(own ? (has0(v[`s${i}p${j}`]) ? v[`s${i}p${j}`] : fn0 ? Math.max(0, fn0(q)) : undefined) : undefined);
+    // a curved glass between two corners: the side bulges out like the glass (and the glass cuts off the rest)
+    let bulge = 0; for (let t = 0.1; t < 0.95; t += 0.1) { const m: P = [q[0] + (b[0] - q[0]) * t, q[1] + (b[1] - q[1]) * t]; let nx = b[1] - q[1], ny = -(b[0] - q[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if ((m[0] - ctr[0]) * nx + (m[1] - ctr[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      let lo = 0, hi = 80; for (let it = 0; it < 18; it++) { const mid = (lo + hi) / 2; if (inside([m[0] + nx * mid, m[1] + ny * mid], f.inner)) lo = mid; else hi = mid; } bulge = Math.max(bulge, lo); }
+    const curvedGlass = bulge > 0.8;
+    const sp = own ? sidePts(v, i, j) : { at: [], d: [] as number[] }, cuts = [0, ...sp.at, len];
+    const gapSide = (g: number): OSide => { const sd: OSide = curvedGlass ? { g: 1, b: Math.round((bulge + 0.6) * 10) / 10 } : {}; if (!own || v[`s${i}a${j}g${g}`] !== 1) return sd;
+      const ee = v[`s${i}a${j}e${g}`], ratio = inLen / len; return { ...sd, vv: 1, vh: v[`s${i}a${j}h${g}`] ?? 0, vt: typeof ee === 'number' ? ee * ratio : (cuts[g + 1] - cuts[g]) * ratio / 2 }; };
+    sides.push(gapSide(0));
+    sp.at.forEach((pos, k) => { const x = pos / len; corners.push([q[0] + (b[0] - q[0]) * x, q[1] + (b[1] - q[1]) * x]); depths.push(sp.d[k]); sides.push(gapSide(k + 1)); });
+  });
+  setOutline(v, i, corners, sides, depths);
+  Object.keys(v).forEach((k) => { if (new RegExp(`^s${i}(a\\d+[Nnohegc]\\d*|p\\d+|m\\d+)$`).test(k)) delete v[k]; });   // the old tank-side values are now in the shape
+}
+// the most points a layer shape can have: 1 for every 5 cm of half the way around the tank (55 × 35 → 18) (his rule, 20 Dec)
+export const maxShapePts = (f: Floor) => { let per = 0; f.keys.forEach((a, z) => { const b = f.keys[(z + 1) % f.keys.length]; per += Math.hypot(b[0] - a[0], b[1] - a[1]); }); return Math.max(3, Math.floor(per / 2 / 5)); };
+// where a side of a layer shape lies: on the glass of a wall (its name), or across the tank
+export function sideWhere(f: Floor, a: P, b: P, glass = false): string {   // glass: the shape already knows this side lies on the glass (a curved front too)
+  const mid: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let best = Infinity, j0 = -1;
+  f.keys.forEach((q, j) => { const d = segDist(mid, q, f.keys[(j + 1) % f.keys.length]); if (d < best) { best = d; j0 = j; } });
+  let onGlass = glass; f.inner.forEach((p0, z) => { if (segDist(mid, p0, f.inner[(z + 1) % f.inner.length]) < 0.6) onGlass = true; });
+  return onGlass && j0 >= 0 ? f.walls[j0] : 'Across the tank';
+}
 export function migrate(v: Values, f: Floor) {
   const n = Math.max(1, Math.round(v.sN ?? 1));
   for (let i = 0; i < n; i++) { const O = readOutline(v, i); if (O.corners.length < 3) continue; let moved = false;   // outline corners in the glass → onto the inside of the glass
@@ -104,6 +136,7 @@ export function migrate(v: Values, f: Floor) {
     if (v[`s${i}a${j}g${g}`] === 1 && v[`s${i}a${j}e${g}`] === undefined) { const cuts = [0, ...sidePts(v, i, j).at, sideLen(f, j)]; if (g < cuts.length - 1) v[`s${i}a${j}e${g}`] = Math.round((cuts[g + 1] - cuts[g]) / 2 * 10) / 10; } } });   // its top in the middle
   for (let i = 0; i < n; i++) f.keys.forEach((_, j) => { const m = v[`s${i}m${j}`]; if (m === undefined) return; delete v[`s${i}m${j}`];
     if (has0(m) && !v[`s${i}a${j}N`]) setSide(v, i, j, [Math.round(sideLen(f, j) / 2 * 10) / 10], [m!]); });
+  for (let i = 0; i < n; i++) toShape(f, v, i);   // last: everything above is now in the layer shape
 }
 // a CALM curve through the points of a side (corner, points, corner): it never goes higher or lower than the points
 // next to it (monotone). A gap set to Hill or Valley bows up or down by its own height (s{i}a{j}g{gap} = 1 hill / 2 valley,
@@ -355,9 +388,9 @@ export function subCalc(v: Values, u: Unit = 'm'): Sub {
   if (S.missing.length) return S;
   // the top of a curved outline side must sit between its two corners
   for (const L of S.layers) { const O = readOutline(v, L.i), n = O.corners.length;
-    for (let k = 0; k < n; k++) { const ee = v[`s${L.i}oe${k}`]; if (v[`s${L.i}og${k}`] !== 1 || typeof ee !== 'number') continue;
+    for (let k = 0; k < n; k++) for (const [on, at, what] of [['og', 'oe', 'bulge (seen from above)'], ['ov', 'ot', 'hill or valley (seen from the side)']] as const) { const ee = v[`s${L.i}${at}${k}`]; if (v[`s${L.i}${on}${k}`] !== 1 || typeof ee !== 'number') continue;
       const A = O.corners[k], B = O.corners[(k + 1) % n], len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (ee > 0 && ee < len) continue;
-      S.bad = [`s${L.i}oe${k}`]; S.error = `Layer ${L.i + 1}: the top of the curve on side ${((k) + 1)} → ${(((k + 1) % n) + 1)} must sit between its two corners: more than 0 and less than ${num(show('len', len, u))} ${UNITS.len[u]}.`; return S; } }
+      S.bad = [`s${L.i}${at}${k}`]; S.error = `Layer ${L.i + 1}: the top of the ${what} on side ${((k) + 1)} → ${(((k + 1) % n) + 1)} must sit between its two points: more than 0 and less than ${num(show('len', len, u))} ${UNITS.len[u]}.`; return S; } }
   // the points along a side must fit on that side
   for (const L of S.layers) { if (f.shape === 2 || L.surf !== 2) continue;
     for (let j = 0; j < f.keys.length; j++) { const sp = sidePts(v, L.i, j), len = sideLen(f, j);

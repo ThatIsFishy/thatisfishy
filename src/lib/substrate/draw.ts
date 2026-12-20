@@ -17,7 +17,7 @@ function outlineHandles(f: Sub['floor'] & object, v: Values, L: Layer, OL: Outli
   const cx = OL.corners.reduce((a2, q) => a2 + q[0], 0) / n, cy = OL.corners.reduce((a2, q) => a2 + q[1], 0) / n;
   OL.edges.forEach((e2, j) => { const A = OL.corners[e2.a], B = OL.corners[e2.b], TA = T(A), TB = T(B);
     // the grab line follows the side, also when it is curved
-    if (!lockH) o += `<path d="M${Array.from({ length: e2.to - e2.from + 1 }, (_, z) => T(OL.poly[(e2.from + z) % OL.poly.length]).map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-tedge" fill="none" data-oe="${j}"><title>Side ${((e2.a) + 1)}–${((e2.b) + 1)}: drag to move it, double-tap to add a corner</title></path>`;
+    if (!lockH) o += `<path d="M${Array.from({ length: e2.to - e2.from + 1 }, (_, z) => T(OL.poly[(e2.from + z) % OL.poly.length]).map((c) => c.toFixed(1)).join(' ')).join('L')}" class="ss-tedge" fill="none" data-oe="${j}"><title>Side ${((e2.a) + 1)}–${((e2.b) + 1)}: drag to move it, double-tap to add a point</title></path>`;
     let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
     const bul = v[`s${L.i}og${j}`] === 1 ? v[`s${L.i}ob${j}`] ?? 0 : 0, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ee = v[`s${L.i}oe${j}`], pk = v[`s${L.i}og${j}`] === 1 && typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / sl)) : 0.5;
     const at2 = (t: number, off: number) => T([A[0] + (B[0] - A[0]) * t + nx * off, A[1] + (B[1] - A[1]) * t + ny * off]);
@@ -147,8 +147,8 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
 // each layer further back (pale). The scale is the same from every side, so the tank never changes size while turning.
 // HANDLES (round dots) show exactly what can be dragged: a slope's back and front, each corner of an own shape,
 // the centre / wall of a cylinder; dragging the layer's top line itself moves the whole layer.
-export type Handle = { layer: number; keys: string[]; label: string; x: number; y: number; pt?: { i: number; j: number; k: number }; gap?: { i: number; j: number; g: number } };   // pt: a point along a side (can slide)
-export type Edge = { layer: number; keys: string[]; label: string; a: number; b: number; side?: { i: number; j: number } };   // between two handles
+export type Handle = { layer: number; keys: string[]; label: string; x: number; y: number; pt?: { i: number; j: number; k: number }; oc?: { i: number; k: number }; gap?: { i: number; j: number; g: number } };   // pt: a point along a side (can slide)
+export type Edge = { layer: number; keys: string[]; label: string; a: number; b: number; side?: { i: number; j: number }; oside?: { i: number; k: number } };   // between two handles
 export type Side = { svg: string; scale: number; handles: Handle[]; edges: Edge[]; maxTop: number; limit: number; ax: P; uOf: (sx: number) => number };
 export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   const f = S.floor!, H = S.H ?? 0, gB = S.gB ?? 0, padX = 96, padTop = 30, padBot = 44;
@@ -257,9 +257,10 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
       const front2 = near[0].map((_, b) => Math.max(...near.map((a2) => a2[b])));
       const sticks = (q: P) => { const b = Math.round(((q[0] * ax[0] + q[1] * ax[1] - uMin) / (uMax - uMin || 1)) * bins); const fz = front2[Math.max(0, Math.min(bins, b))]; return fz >= 0 && Y(rawZ(q, kk)) < Y(fz) - 5; };
       OLk.corners.forEach((q, j) => { const d = Math.hypot(q[0] - oc[0], q[1] - oc[1]) || 1, qi: P = [q[0] + (oc[0] - q[0]) * Math.min(0.5, 0.3 / d), q[1] + (oc[1] - q[1]) * Math.min(0.5, 0.3 / d)];
-        const nm = `corner ${((j) + 1)}`, seen = faces[j] || faces[(j + m - 1) % m] || sticks(qi);
-        ring.push({ h: seen ? at(qi, kk, [`s${i}od${j}`], `Layer ${kk + 1}: ${nm}`, true) : -1, key: `s${i}od${j}`, name: nm, q: qi }); });
-      ring.forEach((r, j) => { const r2 = ring[(j + 1) % m]; if (faces[j] && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h }); });
+        const nm = `point ${((j) + 1)}`, seen = faces[j] || faces[(j + m - 1) % m] || sticks(qi);
+        const h0 = seen ? at(qi, kk, [`s${i}od${j}`], `Layer ${kk + 1}: ${nm}`, true) : -1; if (h0 >= 0) handles[h0].oc = { i, k: j };
+        ring.push({ h: h0, key: `s${i}od${j}`, name: nm, q: qi }); });
+      ring.forEach((r, j) => { const r2 = ring[(j + 1) % m]; if (faces[j] && r.h >= 0 && r2.h >= 0) edges.push({ layer: kk, keys: [r.key, r2.key], label: `Layer ${kk + 1}: the edge from ${r.name} to ${r2.name}`, a: r.h, b: r2.h, oside: { i, k: j } }); });
       // the top of an up-and-down curve on an outline side (dashed dot): up = hill, down = valley
       OLk.corners.forEach((q, j) => { if (v[`s${i}ov${j}`] !== 1) return; const r2 = OLk.corners[(j + 1) % m], len = Math.hypot(r2[0] - q[0], r2[1] - q[1]) || 1, tt = v[`s${i}ot${j}`], x = typeof tt === 'number' ? Math.min(0.95, Math.max(0.05, tt / len)) : 0.5;
         const g: P = [q[0] + (r2[0] - q[0]) * x, q[1] + (r2[1] - q[1]) * x], d = Math.hypot(g[0] - oc[0], g[1] - oc[1]) || 1, gi: P = [g[0] + (oc[0] - g[0]) * Math.min(0.5, 0.3 / d), g[1] + (oc[1] - g[1]) * Math.min(0.5, 0.3 / d)];
