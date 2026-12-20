@@ -29,6 +29,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const val = (k: string) => (typeof v[k] === 'number' ? num(show('len', v[k]!, u)) : '');
   const field = (k: string, label: string, kind: Kind = 'len', star = true) => `<div><label for="in-${k}">${esc(label)} (${kind === 'num' ? 'kg/L' : UNITS[kind][u]})${star ? '<span class="sz-star" aria-hidden="true">*</span>' : ''}</label><input id="in-${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${k}" data-kind="${kind}" value="${kind === 'num' ? (typeof v[k] === 'number' ? num(v[k]!) : '') : val(k)}"></div>`;
   const cyl = f?.shape === 2;
+  const EDIT = () => OUTEDIT || (!!f && !cyl);   // 20 Dec: shaping in the top view is always on (a cylinder still starts its layer shape with the switch)
   const surfNames = cyl ? ['Flat', 'Highest in the centre', 'Highest at the wall'] : ['Flat', 'Even slope', 'Own shape'];
   // WHERE THE LAYER LIES: its outline in the top view (the whole floor until it is shaped); per side Cliff ↔ Slope (+ width)
   // and Straight ↔ Curve (+ bulge); sides on the glass need no slope
@@ -81,7 +82,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     }).join('');
     return `<details class="ss-mids ss-plist" data-fold="${i}"${OPENF.has(i) || (own && !SHUTF.has(i)) ? ' open' : ''}><summary>Side points <small>(${n} of up to ${mx})</small></summary><div class="ss-sgrps">
       <p class="ss-gaphelp">Each row is a side, from its point to the next. — straight · ⌒ curve: Height + = hill, − = valley (from the straight line), At = where its top is. ↔ back to the middle. ${full ? `This layer has the most points it can have: 1 for every 5 ${lenU} of half the way around.` : ''}</p>
-      ${rows}<div class="ss-pfoot"><button type="button" class="sz-mini" data-outedit2>${OUTEDIT ? '✎ Edit layer shape: on' : '✎ Edit layer shape'}</button><button type="button" class="sz-mini" data-oreset="${i}" ${lockH ? 'disabled' : ''}>↺ Reset layer</button></div></div></details>`;
+      ${rows}<div class="ss-pfoot"><button type="button" class="sz-mini" data-oreset="${i}" ${lockH ? 'disabled' : ''}>↺ Reset layer</button></div></div></details>`;
   };
   const layerHtml = layers.map((L) => {
     const i = L.i;
@@ -107,7 +108,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     <div class="sz-grid"><div class="sz-left"><div class="ss-layers">${layerHtml}</div>
       <button type="button" class="sz-mini" data-ladd>+ Add a layer</button>
       <p class="sz-legend"><span class="sz-star">*</span> Needed for the result.</p></div>
-    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption><button type="button" class="ss-smooth ss-oswitch" role="switch" aria-checked="${OUTEDIT}" data-outedit><span class="ss-sw" aria-hidden="true"></span>Edit layer shape</button><details class="ss-snap"><summary>Snapping <small>(${v.zS === 0 ? 'off' : 'on'})</small></summary><div class="ss-snapbox">
+    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption>${cyl ? `<button type="button" class="ss-smooth ss-oswitch" role="switch" aria-checked="${OUTEDIT}" data-outedit><span class="ss-sw" aria-hidden="true"></span>Edit layer shape</button>` : ''}<details class="ss-snap"><summary>Snapping <small>(${v.zS === 0 ? 'off' : 'on'})</small></summary><div class="ss-snapbox">
     <button type="button" class="ss-smooth" role="switch" aria-checked="${v.zS !== 0}" data-snapall><span class="ss-sw" aria-hidden="true"></span>Snapping</button>
     ${[['zL', 'Layer to layer', 'a point jumps onto another layer\'s corner or side'], ['zG', 'Glass to layer', 'a point jumps onto the glass'], ['zP', 'Parallel', 'level with the next point, parallel to the glass'], ['zR', '90°', 'a right angle at the point']].map(([k, lab, tip]) => `<label class="sz-tick" title="${tip}"><input type="checkbox" data-snapk="${k}" ${v[k] !== 0 ? 'checked' : ''} ${v.zS === 0 ? 'disabled' : ''}> ${lab}</label>`).join('')}
     <p class="ss-gaphelp">Works while you drag the corners and sides of an outline (within about 1 ${lenU}).</p></div></details><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
@@ -124,7 +125,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   function update() {
     const uu = st.unit, S = subCalc(v, uu);
     const tw = box.querySelector<HTMLElement>('[data-tw]'); if (tw) tw.textContent = fmt('vol', S.water ?? null, uu);
-    const top = box.querySelector<HTMLElement>('[data-top]'); if (top && S.floor) top.innerHTML = topSvg(S, v, VIEW, SEL, uu, OUTEDIT);
+    const top = box.querySelector<HTMLElement>('[data-top]'); if (top && S.floor) top.innerHTML = topSvg(S, v, VIEW, SEL, uu, EDIT());
     const sd = box.querySelector<HTMLElement>('[data-side]'); if (sd && S.floor) { side = sideSvg(S, v, VIEW, uu); sd.innerHTML = side.svg; const vn = box.querySelector<HTMLElement>('[data-viewname]'); if (vn) vn.textContent = `(${viewName(VIEW)})`; }
     const out = box.querySelector<HTMLElement>('[data-sout]')!, notes = box.querySelector<HTMLElement>('[data-snotes]')!;
     if (!S.tankOk) { out.innerHTML = '<p class="sz-need">I do not like guessing. Please fill in your tank first.</p>'; notes.innerHTML = ''; return; }
@@ -275,7 +276,6 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLDetailsElement>('details[data-fold]').forEach((d) => d.addEventListener('toggle', () => { const i = +d.dataset.fold!; if (d.open) { OPENF.add(i); SHUTF.delete(i); } else { OPENF.delete(i); SHUTF.add(i); } }));
   // THE LIST OF SIDES (20 Dec)
   box.querySelectorAll<HTMLDetailsElement>('details[data-more]').forEach((d) => d.addEventListener('toggle', () => { if (d.open) OPENA.add(d.dataset.more!); else OPENA.delete(d.dataset.more!); }));
-  box.querySelector<HTMLButtonElement>('[data-outedit2]')?.addEventListener('click', () => box.querySelector<HTMLButtonElement>('[data-outedit]')?.click());
   const pair = (b: Element, attr: string) => b.getAttribute(attr)!.split(':').map(Number);
   const setPair = (attr: string, key: string, valKey: string, start: (i: number, k: number) => number, extra?: (i: number, k: number, on: boolean) => void) =>
     box.querySelectorAll<HTMLButtonElement>(`[${attr}]`).forEach((b) => b.addEventListener('click', () => { const [i, k, on] = pair(b, attr), was = v[`s${i}${key}${k}`] === 1;
@@ -313,14 +313,14 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   const tIdle = 'Switch on Edit layer shape to move the points and sides here.';
   const oIdle = 'Drag a point (1, 2…) or a whole side to move it, a dashed dot to curve a side, a white dot to change a slope. Double-tap a side for a new point, a point to remove it.';
   if (topBox && f) {
-    if (thint) thint.textContent = OUTEDIT ? oIdle : tIdle;
+    if (thint) thint.textContent = EDIT() ? oIdle : tIdle;
     let tl: { j: number; k: number; at: number[]; x0: number; y0: number; len: number } | null = null, tT = 0, tX = 0, tY = 0;
     let tg2: { j: number; g: number; a: number; b: number; e0: number; x0: number; y0: number; len: number } | null = null;
     let tO: { mode: 'corner' | 'bulge' | 'slope' | 'edge' | 'vtop'; j: number; i: number; c0?: P[]; p0?: P } | null = null;
     const svgXY = (e: PointerEvent): P => { const r = topBox.querySelector('svg')!.getBoundingClientRect(), sc = W / r.width; return [(e.clientX - r.left) * sc, (e.clientY - r.top) * sc]; };
     topBox.addEventListener('pointerdown', (e) => {
       const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
-      if (ts !== null) { e.preventDefault(); SEL = +ts; if (OUTEDIT) { dropUntouched(layersOf(v)[SEL].i); tryOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
+      if (ts !== null) { e.preventDefault(); SEL = +ts; if (EDIT()) { dropUntouched(layersOf(v)[SEL].i); tryOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
       if (hl !== null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); return; }
       const oc = tg.getAttribute('data-oc'), oe = tg.getAttribute('data-oe'), ob = tg.getAttribute('data-ob'), os = tg.getAttribute('data-os'), ovt = tg.getAttribute('data-ovt');
       if ((oc ?? oe ?? ob ?? os ?? ovt) !== null && TOPMAP) { const Lo = layersOf(v)[SEL]; if (!Lo) return; e.preventDefault();
@@ -384,7 +384,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => { const k2 = inp.dataset.k!, x = v[k2]; if (k2.startsWith(`s${Ly.i}a${j}o`) && typeof x === 'number') inp.value = num(show('len', x, st.unit)); });
       update();
     });
-    const tEnd = () => { if (tl || tg2 || tO) { save(st); onChange(); } tl = null; tg2 = null; tO = null; if (thint && !thint.querySelector('[data-hyes]')) thint.textContent = OUTEDIT ? oIdle : tIdle; };   // a waiting "Delete point…?" stays
+    const tEnd = () => { if (tl || tg2 || tO) { save(st); onChange(); } tl = null; tg2 = null; tO = null; if (thint && !thint.querySelector('[data-hyes]')) thint.textContent = EDIT() ? oIdle : tIdle; };   // a waiting "Delete point…?" stays
     topBox.addEventListener('pointerup', tEnd); topBox.addEventListener('pointercancel', tEnd);
   }
   const sideBox = box.querySelector<HTMLElement>('[data-side]'), hint = box.querySelector<HTMLElement>('[data-shint]');
