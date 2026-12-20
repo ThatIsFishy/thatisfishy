@@ -1,7 +1,7 @@
 // Substrate: the DRAWINGS (seen from above, seen from the side) and what can be grabbed in them.
 import { UNITS, show, num, type Values, type Unit } from '../tools';
 import { type P } from '../tool-size';
-import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline, thicknessFn, ringNo } from './model';
+import { type Layer, type Sub, TYPES, esc, gapTop, gapType, has0, inside, layerFns, sideLen, sidePts, outlineOf, coverageOf, type Outline, thicknessFn, ringNo, readOutline } from './model';
 
 // ---------- drawings ----------
 export let TOPMAP: { T: (q: P) => P; k: number; inv: (sx: number, sy: number) => P } | null = null;   // the top view's scale (for dragging there; set by topSvg)
@@ -67,6 +67,8 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
   if (OL) {   // the chosen layer's own outline: a dashed line, and where its slopes start
     const pp = (q: P[]) => 'M' + q.map((p2) => T(p2).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
     out += `<g clip-path="url(#ss-floorclip)">`;
+    // 20 Dec: a cylinder's layer fills exactly to its dashed outline (the cells at the edge do not, so the layer's own shape is painted)
+    if (f.shape === 2) out += `<path d="${pp(OL.poly)}" fill="${TYPES[topL!.type].colour}"/>`;
     // the dashed line where each slope starts: the side moved inwards by its slope width (inwards from the outline's own
     // turning direction, so it also works for curved and dented outlines)
     const m2 = OL.poly.length; let A2 = 0; for (let z = 0; z < m2; z++) { const a2 = OL.poly[z], b2 = OL.poly[(z + 1) % m2]; A2 += a2[0] * b2[1] - b2[0] * a2[1]; }
@@ -78,6 +80,12 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
       out += `<path d="M${pts2.map((P3) => P3[0].toFixed(1) + ' ' + P3[1].toFixed(1)).join('L')}" class="ss-slopeline"/>`; });
 
     out += `</g><path d="${pp(OL.poly)}" class="ss-outline"/>`;
+    // 20 Dec: the length of each side, between its two points (the same length the side box shows), just outside the side
+    const RL = readOutline(v, topL!.i).corners, nL = RL.length, cen = RL.reduce((acc, q) => [acc[0] + q[0] / nL, acc[1] + q[1] / nL] as P, [0, 0] as P);
+    for (let z = 0; z < nL; z++) { const A3 = RL[z], B3 = RL[(z + 1) % nL], mx3 = (A3[0] + B3[0]) / 2, my3 = (A3[1] + B3[1]) / 2;
+      const len3 = Math.hypot(B3[0] - A3[0], B3[1] - A3[1]), P3 = T([mx3, my3]), dxo = mx3 - cen[0], dyo = my3 - cen[1], dl3 = Math.hypot(dxo, dyo) || 1;
+      const lx3 = P3[0] + (dxo / dl3) * 14, ly3 = P3[1] + (dyo / dl3) * 14;
+      out += `<text x="${lx3.toFixed(1)}" y="${ly3.toFixed(1)}" class="sz-lab ss-slen" text-anchor="middle" dominant-baseline="central">${num(show('len', len3, u))} ${UNITS.len[u]}</text>`; }
   }
   // where the side view looks from: an eye at the edge
   const C: P = [(minx + maxx) / 2, (miny + maxy) / 2], c2 = T(C), a = (view * Math.PI) / 180, dx = Math.sin(a), dy = Math.cos(a);

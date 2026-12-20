@@ -329,7 +329,8 @@ export function intoTank(f: Floor, q: P): P {   // a point outside the useful ar
   return best;
 }
 export function startOutline(f: Floor): P[] {
-  if (f.shape === 0 || f.shape === 1) return f.inner.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100] as P);   // the inside corners of the glass (only the useful area)
+  if (f.shape === 0 || f.shape === 1 || f.shape === 4) return f.inner.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100] as P);   // the inside corners of the glass (only the useful area); 20 Dec: also the corner tank with five sides
+  if (f.shape === 5) return f.keys.map((q) => { const c = intoTank(f, q); return [Math.round(c[0] * 100) / 100, Math.round(c[1] * 100) / 100] as P; });   // 20 Dec: the bow tank starts from its own corners (the middle of the bow is a corner)
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 }

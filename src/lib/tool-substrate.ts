@@ -63,7 +63,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   };
   // THE POINTS OF A LAYER (one list, one model, 20 Dec): every row is a side, from its point to the next point
   const sidesList = (L: typeof layers[number]) => {
-    if (!f || cyl) return ''; const i = L.i, O = outlineOf(f, v, i); if (!O) return '';
+    if (!f) return ''; const i = L.i, O = outlineOf(f, v, i); if (!O) return '';   /* 20 Dec fix: a cylinder uses the same side points list */
     const RO = readOutline(v, i), n = O.corners.length, own = L.surf === 2, mx = maxShapePts(f), full = n >= mx, lockH = L.lockH, lockV = L.lockV;
     const seg = (attr: string, on: boolean, a: string, b: string, lock: boolean, lab: string) => `<span class="ss-seg2" role="group" aria-label="${lab}"><button type="button" ${attr}:0" aria-pressed="${!on}" ${lock ? 'disabled' : ''}>${a}</button><button type="button" ${attr}:1" aria-pressed="${on}" ${lock ? 'disabled' : ''}>${b}</button></span>`;
     const mid = (attr: string, what: string, lock: boolean) => `<button type="button" class="sz-ic ss-mid" ${attr} title="${what} back to the middle" aria-label="${what} back to the middle" ${lock ? 'disabled' : ''}>${CEN}</button>`;
@@ -104,7 +104,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lockV ? 'disabled' : ''}>${s}</button>`).join('')}</div>
       ${i > 0 ? `<button type="button" class="ss-smooth" role="switch" aria-checked="${L.smooth}" data-smooth="${i}" ${L.lockV ? 'disabled' : ''}><span class="ss-sw" aria-hidden="true"></span>Smooth top <small>(the numbers are the height of the top, from the glass; the layer fills up to it)</small></button>` : ''}
-      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$|o[sbet]\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${!cyl ? sidesList(L).replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/o[sbe]\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m)) : outlineFold(L).replace(/<input id="in-([^"]+)"/g, (m) => (L.lockH ? `${m} readonly` : m))}${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
+      <div class="${!cyl && L.surf === 2 ? 'ss-depths' : 'tl-in'}">${depth.replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/a\d+o\d+$|o[sbet]\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}</div>${sidesList(L).replace(/<input id="in-([^"]+)"/g, (m, k2) => ((/o[sbe]\d+$/.test(k2) ? L.lockH : L.lockV) ? `${m} readonly` : m))}${L.lock ? `<p class="ss-locknote">Locked: this layer keeps its shape. The layers below can still lift it.</p>` : L.lockV || L.lockH ? `<p class="ss-locknote">${L.lockV ? 'Up and down is locked (side view): the depths stay.' : ''}${L.lockV && L.lockH ? ' ' : ''}${L.lockH ? 'Sideways is locked (top view): the points stay in place.' : ''}</p>` : ''}</section>`;
   }).join('');
   const tankLine = f ? `<p class="ss-tank-line">Your tank: <b>${SHAPES[t.shape]}</b>, water <span data-tw>${fmt('vol', t.water ?? null, u)}</span> <span class="ss-from">(from Tank size)</span> <button type="button" class="sz-mini" data-tankedit>✎ change</button></p>`
     : `<p class="ss-tank-line ss-need">First the tank: fill in its shape and size here (it is shared with Tank size).</p>`;
@@ -229,6 +229,12 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   // START SHAPING: the outline starts on the inside corners of the glass. An own-shape layer keeps its look: the corners take
   // its corner depths, and its points along the tank sides (with their curves) become corners of the outline
   const ensureOutline = (i: number) => { if (!f || outlineOf(f, v, i)) return; const c0 = startOutline(f), L0 = layersOf(v)[i], fn0 = L0 ? thicknessFn(f, v, L0) : null;
+    if (f.shape === 2 && f.R) {   // 20 Dec: a cylinder's new layer is a full circle: 4 corners on the glass, each side curved outwards (his way)
+      const R = f.R, rnd = (x: number) => Math.round(x * 100) / 100, cs: P[] = [0, 1, 2, 3].map((k) => [rnd(R * Math.cos(Math.PI / 4 + (k * Math.PI) / 2)), rnd(R * Math.sin(Math.PI / 4 + (k * Math.PI) / 2))] as P);
+      const sides: OSide[] = cs.map(() => ({ g: 1, b: rnd(R * (1 - Math.SQRT1_2)), e: rnd((R * Math.SQRT2) / 2) }));
+      const deps = fn0 && L0?.surf === 2 ? cs.map((q) => rnd(Math.max(0, fn0(q)))) : [];
+      setOutline(v, i, cs, sides, deps); return;
+    }
     if (!(L0?.surf === 2 && fn0)) { setOutline(v, i, c0); return; }
     const boxy = (f.shape === 0 || f.shape === 1) && c0.length === f.keys.length, corners: P[] = [], depths: number[] = [], sides: OSide[] = [];
     c0.forEach((q, j) => { const d0 = boxy && has0(v[`s${i}p${j}`]) ? v[`s${i}p${j}`]! : Math.max(0, fn0(q));

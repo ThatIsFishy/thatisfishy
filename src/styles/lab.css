@@ -599,3 +599,9 @@ html.ps-open { overflow: hidden; }
 /* the cliff / slope icons */
 .lab .ss-seg2 svg { display: block; }
 .lab .ss-seg2 button { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8rem; padding-inline: .35rem; }
+
+/* 20 Dec: name centred between the edge and the line; all boxes the same height; Point N depth in one row */
+.lab .ss-side2 > .ss-sh2 { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.lab .ss-topo .ss-f2 input { height: 2.1rem; min-height: 0; padding: .2rem .45rem; }
+.lab .ss-la > .ss-f2:first-child { width: 8.6rem; }
+.lab .ss-la > .ss-f2:first-child label, .lab .ss-la > .ss-f2 label { white-space: nowrap; overflow: visible; text-overflow: clip; }
