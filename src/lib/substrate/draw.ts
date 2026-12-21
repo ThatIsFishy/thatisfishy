@@ -42,7 +42,8 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
   const room = W - pad - 58;   // the right side keeps a column for the layer tabs
   const k = Math.min((room - pad) / (maxx - minx || 1), (Hh - 2 * pad) / (maxy - miny || 1));
-  const ox = pad + (room - pad - (maxx - minx) * k) / 2 - minx * k, oy = (Hh - (maxy - miny) * k) / 2 - miny * k;
+  /* 20 Dec: the drawing is moved right (+26) so the length on the left clears the Left name */
+  const ox = pad + (room - pad - (maxx - minx) * k) / 2 - minx * k + 26, oy = (Hh - (maxy - miny) * k) / 2 - miny * k;
   const T = (q: P): P => [ox + q[0] * k, oy + q[1] * k];
   const path = (q: P[]) => 'M' + q.map((p) => T(p).map((c) => c.toFixed(1)).join(' ')).join('L') + 'Z';
   const topL = S.layers[Math.min(sel, S.layers.length - 1)] ?? S.layers[S.layers.length - 1];   // the chosen layer (Layer buttons above the drawing)

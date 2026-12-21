@@ -605,3 +605,52 @@ html.ps-open { overflow: hidden; }
 .lab .ss-topo .ss-f2 input { height: 2.1rem; min-height: 0; padding: .2rem .45rem; }
 .lab .ss-la > .ss-f2:first-child { width: 8.6rem; }
 .lab .ss-la > .ss-f2:first-child label, .lab .ss-la > .ss-f2 label { white-space: nowrap; overflow: visible; text-overflow: clip; }
+
+/* 20 Dec: every switch the same size; the boxes sit beside their switch, Horizontal in one row */
+.lab .ss-seg2 button { width: 2.2rem; height: 1.7rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; min-width: 0; }
+.lab .ss-seg2 svg { width: 16px; height: 16px; }
+.lab .ss-lb .ss-seg2, .lab .ss-hrow .ss-seg2 { margin-bottom: 0; }
+.lab .ss-lb { align-items: flex-end; }
+.lab .ss-hrow { flex-wrap: nowrap; align-items: flex-end; }
+.lab .ss-hc { flex-direction: row; align-items: flex-end; gap: .35rem; }
+.lab .ss-hb { flex-wrap: nowrap; align-items: flex-end; }
+.lab .ss-hrow .ss-f2 { width: 4.3rem; }
+
+/* 20 Dec: Snapping switch outside its menu; the triangle opens the menu beside it */
+.lab .ss-snaprow { display: flex; align-items: center; gap: .4rem; margin: 0 0 .3rem; }
+.lab .ss-snaprow .ss-snap { margin: 0; }
+.lab .ss-snaprow .ss-snap > summary::marker { content: none; }
+.lab .ss-snaprow .ss-snap > summary::before { content: "▸"; color: var(--water); display: inline-block; padding: 0 .2rem; }
+.lab .ss-snaprow .ss-snap[open] > summary::before { transform: rotate(90deg); }
+/* 20 Dec: all three switches and the ↔ buttons one size; boxes as narrow as their titles allow */
+.lab .ss-seg2 button, .lab .ss-mid { width: 1.9rem; height: 1.6rem; padding: 0; }
+.lab .ss-hrow .ss-f2, .lab .ss-lb .ss-f2 { width: fit-content; }
+.lab .ss-hrow .ss-f2 input, .lab .ss-lb .ss-f2 input { width: 100%; min-width: 2.8rem; }
+.lab .ss-hrow .ss-f2 label, .lab .ss-lb .ss-f2 label { white-space: nowrap; }
+
+/* 20 Dec: each box is only as wide as its title (or a small minimum) */
+.lab .ss-hrow .ss-f2, .lab .ss-lb .ss-f2 { width: fit-content; min-width: 0; }
+.lab .ss-hrow .ss-f2 input, .lab .ss-lb .ss-f2 input { width: 3.4rem; max-width: none; }
+
+.lab .ss-topo .ss-grp .ss-f2 { width: fit-content; }
+.lab .ss-topo .ss-grp .ss-f2 input { width: 3.4rem; }
+
+/* 20 Dec: the side name and everything else move closer to the line */
+.lab .ss-side2 { grid-template-columns: 2.3rem minmax(0, 1fr); column-gap: .35rem; }
+.lab .ss-side2 > .ss-sh2 { padding: .1rem .15rem; }
+.lab .ss-side2 > .ss-body { padding-left: .1rem; }
+
+/* 20 Dec: tighter gaps so the Horizontal row fits on one line from about 1650 px */
+.lab .ss-hrow { gap: .4rem .4rem; }
+.lab .ss-hc { gap: .25rem; }
+.lab .ss-hb { gap: .25rem; }
+.lab .ss-hrow .ss-f2 input, .lab .ss-topo .ss-grp .ss-f2 input { width: 3.2rem; }
+
+/* 20 Dec: one row when there is room (about 1650 px and wider); on a smaller screen the bulge goes onto a second row */
+.lab .ss-hrow { flex-wrap: wrap; }
+
+/* 20 Dec: the ↔ (back to the middle) button is smaller */
+.lab .ss-mid { width: 1.4rem; height: 1.6rem; }
+
+/* 20 Dec: on a narrow screen (1280 px) the From box and ↔ go onto a third row instead of being cut off */
+.lab .ss-hb { flex-wrap: wrap; }

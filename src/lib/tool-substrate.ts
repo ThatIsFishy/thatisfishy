@@ -8,7 +8,7 @@
 // file (the card: boxes, buttons, dragging). Values: see the comments in substrate/model.ts.
 import { UNITS, show, num, parseNum, fmt, save, type Store, type Values, type Kind } from './tools';
 import { tankCalc, renderSize, SHAPES, type P } from './tool-size';
-import { type Floor, type Layer, OTHER, TYPES, esc, floorOf, gapTop, gapType, has0, layersOf, maxPts, migrate, setSide, sideLen, sidePts, subCalc, thicknessFn, topOf, outlineOf, readOutline, setOutline, startOutline, type OSide, matchCandidates, applyMatch, makeParallel, intoTank, ringNo, maxShapePts, sideWhere, toShape } from './substrate/model';
+import { inside, type Floor, type Layer, OTHER, TYPES, esc, floorOf, gapTop, gapType, has0, layersOf, maxPts, migrate, setSide, sideLen, sidePts, subCalc, thicknessFn, topOf, outlineOf, readOutline, setOutline, startOutline, type OSide, matchCandidates, applyMatch, makeParallel, intoTank, ringNo, maxShapePts, sideWhere, toShape } from './substrate/model';
 import { LOCK, OPEN, type Side, W, sideSvg, topSvg, viewName, TOPMAP } from './substrate/draw';
 export { TYPES, subCalc, layersOf, maxPts, setSide } from './substrate/model';
 
@@ -29,10 +29,12 @@ const SHUTF = new Set<number>();   // Side points lists closed by hand (an Own s
 let DELASK = '';   // the point waiting for "Delete point N? Yes / No"   // the side rows that are open ("layer:t|o:side")   // the layers whose "Points along the sides" fold is open (kept while the card is drawn again)   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
 export function renderSubstrate(box: HTMLElement, st: Store, name: string, onChange: () => void, ctx: Ctx = {}) {
   const v = st.v, u = st.unit, lenU = UNITS.len[u];
+  /* 20 Dec: cm and in are the standard, so a box title shows its unit only for another unit (e.g. mm); the unit is written once in the help text */
+  const unitTag = (x: string) => (x === 'cm' || x === 'in' ? '' : ` (${x})`);
   const t = tankCalc(v, u), f = floorOf(v); if (f) { const was = JSON.stringify(v); migrate(v, f); if (JSON.stringify(v) !== was) save(st); }   // keep the converted values
   const layers = layersOf(v);
   const val = (k: string) => (typeof v[k] === 'number' ? num(show('len', v[k]!, u)) : '');
-  const field = (k: string, label: string, kind: Kind = 'len', star = true) => `<div><label for="in-${k}">${esc(label)} (${kind === 'num' ? 'kg/L' : UNITS[kind][u]})${star ? '<span class="sz-star" aria-hidden="true">*</span>' : ''}</label><input id="in-${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${k}" data-kind="${kind}" value="${kind === 'num' ? (typeof v[k] === 'number' ? num(v[k]!) : '') : val(k)}"></div>`;
+  const field = (k: string, label: string, kind: Kind = 'len', star = true) => `<div><label for="in-${k}">${esc(label)}${unitTag(kind === 'num' ? 'kg/L' : UNITS[kind][u])}${star ? '<span class="sz-star" aria-hidden="true">*</span>' : ''}</label><input id="in-${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-k="${k}" data-kind="${kind}" value="${kind === 'num' ? (typeof v[k] === 'number' ? num(v[k]!) : '') : val(k)}"></div>`;
   const cyl = f?.shape === 2;
   const EDIT = () => OUTEDIT || (!!f && !cyl);   // 20 Dec: shaping in the top view is always on (a cylinder still starts its layer shape with the switch)
   const surfNames = cyl ? ['Flat', 'Highest in the centre', 'Highest at the wall'] : ['Flat', 'Even slope', 'Own shape'];
@@ -73,11 +75,11 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       const vcur = v[`s${i}ov${k}`] === 1, slope = v[`s${i}oc${k}`] === 1, bulge = v[`s${i}og${k}`] === 1, mkey = `${i}:m:${k}`, del = DELASK === `${i}:${k}`;
       const head = `<div class="ss-sh2 ss-name"><b><span class="ss-w1">Side</span> <span class="ss-w2">${k + 1}-${nx}</span></b></div>`;   // sides are named by their points only (20 Dec)
       const lineA = `<div class="ss-la">${own ? sm(`s${i}od${k}`, L.smooth ? `Point ${k + 1} top` : `Point ${k + 1} depth`) : `<span class="ss-nodepth">Point ${k + 1}</span>`}
-        <div class="ss-f2"><label for="ol-${i}-${k}">Side ${k + 1}-${nx} (${lenU})</label><input id="ol-${i}-${k}" type="text" inputmode="decimal" data-olen="${i}:${k}" value="${num(show('len', len, u))}" ${lockH ? 'readonly' : ''} title="The length of this side: typing it moves point ${k + 1} along the side, point ${nx} stays"></div>
+        <div class="ss-f2"><label for="ol-${i}-${k}">Side ${k + 1}-${nx}${unitTag(lenU)}</label><input id="ol-${i}-${k}" type="text" inputmode="decimal" data-olen="${i}:${k}" value="${num(show('len', len, u))}" ${lockH ? 'readonly' : ''} title="The length of this side: typing it moves point ${k + 1} along the side, point ${nx} stays"></div>
         ${del ? `<span class="ss-ask">Delete point ${k + 1}? <button type="button" class="sz-mini" data-odelyes="${i}:${k}">Yes</button><button type="button" class="sz-mini" data-odelno>No</button></span>`
           : mid(`data-ocmid="${i}:${k}"`, `Point ${k + 1}`, lockH) + `<button type="button" class="sz-ic sz-x" data-odel="${i}:${k}" aria-label="Delete point ${k + 1}" ${lockH || n <= 3 ? 'disabled' : ''}>×</button>`}</div>`;
-      const vertical = own ? `<div class="ss-grp"><div class="ss-gh">Vertical</div><div class="ss-lb">${seg(`data-ovset="${i}:${k}`, vcur, '—', '⌒', lockV, `Straight or a hill / valley between ${k + 1} and ${nx}`)}${vcur ? sm(`s${i}oh${k}`, 'Height') + sm(`s${i}ot${k}`, `At, from ${k + 1}`) + mid(`data-ovmid="${i}:${k}"`, 'The top of the hill', lockH) : ''}</div></div>` : '';
-      const horizontal = `<div class="ss-grp"><div class="ss-gh">Horizontal</div><div class="ss-hrow"><div class="ss-hc">${seg(`data-ocset="${i}:${k}`, slope, CLIFF_ICON, SLOPE_ICON, lockH, `Cliff or slope between ${k + 1} and ${nx}`)}${slope ? sm(`s${i}os${k}`, 'Width') : ''}</div><div class="ss-hc">${seg(`data-ogset="${i}:${k}`, bulge, '—', '⌒', lockH, `Straight or curved seen from above between ${k + 1} and ${nx}`)}<div class="ss-hb">${bulge ? sm(`s${i}ob${k}`, 'Bulge') + sm(`s${i}oe${k}`, `At, from ${k + 1}`) + mid(`data-oemid="${i}:${k}"`, 'The top of the bulge', lockH) : ''}</div></div></div></div>`;
+      const vertical = own ? `<div class="ss-grp"><div class="ss-gh">Vertical</div><div class="ss-lb">${seg(`data-ovset="${i}:${k}`, vcur, '—', '⌒', lockV, `Straight or a hill / valley between ${k + 1} and ${nx}`)}${vcur ? sm(`s${i}oh${k}`, 'Height') + sm(`s${i}ot${k}`, `From ${k + 1}`) + mid(`data-ovmid="${i}:${k}"`, 'The top of the hill', lockH) : ''}</div></div>` : '';
+      const horizontal = `<div class="ss-grp"><div class="ss-gh">Horizontal</div><div class="ss-hrow"><div class="ss-hc">${seg(`data-ocset="${i}:${k}`, slope, CLIFF_ICON, SLOPE_ICON, lockH, `Cliff or slope between ${k + 1} and ${nx}`)}${slope ? sm(`s${i}os${k}`, 'Width') : ''}</div><div class="ss-hc">${seg(`data-ogset="${i}:${k}`, bulge, '—', '⌒', lockH, `Straight or curved seen from above between ${k + 1} and ${nx}`)}<div class="ss-hb">${bulge ? sm(`s${i}ob${k}`, 'Bulge') + sm(`s${i}oe${k}`, `From ${k + 1}`) + mid(`data-oemid="${i}:${k}"`, 'The top of the bulge', lockH) : ''}</div></div></div></div>`;
       const cands = e2.glass ? [] : matchCandidates(f, v, i, k);
       const pm = e2.glass ? '' : `<div class="ss-lb ss-pm"><button type="button" class="sz-mini" data-opar="${i}:${k}" ${lockH ? 'disabled' : ''}>∥ Parallel to the glass</button><label class="ss-match">Match with <select data-omatch="${i}:${k}" ${lockH || !cands.length ? 'disabled' : ''}>${cands.length ? `<option value="">choose a layer</option>${cands.map((c) => `<option value="${c.j}:${c.kk}">Layer ${c.j + 1} (side ${c.kk + 1} → ${((c.kk + 1) % readOutline(v, c.j).corners.length) + 1})</option>`).join('')}` : '<option>No layer to match here</option>'}</select></label></div>`;
       const tkey = `${i}:${k}`, topoOpen = TOPO.has(tkey) ? TOPO.get(tkey) : (vcur || slope || bulge);
@@ -86,7 +88,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
         + `<div class="ss-addline"><button type="button" class="ss-link" data-oadd="${i}:${k}" ${full || lockH ? 'disabled' : ''} title="A new point between ${k + 1} and ${nx}" aria-label="Add a point between ${k + 1} and ${nx}">+ point</button></div>`;
     }).join('');
     return `<details class="ss-mids ss-plist" data-fold="${i}"${OPENF.has(i) || (own && !SHUTF.has(i)) ? ' open' : ''}><summary>Side points <small>(${n} of up to ${mx})</small></summary><div class="ss-sgrps">
-      <p class="ss-gaphelp">Each row is a side, from its point to the next. — straight · ⌒ curve: Height + = hill, − = valley (from the straight line), At = where its top is. ↔ back to the middle. ${full ? `This layer has the most points it can have: 1 for every 5 ${lenU} of half the way around.` : ''}</p>
+      <p class="ss-gaphelp">All lengths are in ${lenU}. Each row is a side, from its point to the next. — straight · ⌒ curve: Height + = hill, − = valley (from the straight line), From = where its top is. ↔ back to the middle. ${full ? `This layer has the most points it can have: 1 for every 5 ${lenU} of half the way around.` : ''}</p>
       ${rows}<div class="ss-pfoot"><button type="button" class="sz-mini" data-oreset="${i}" ${lockH ? 'disabled' : ''}>↺ Reset layer</button></div></div></details>`;
   };
   const layerHtml = layers.map((L) => {
@@ -113,10 +115,9 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     <div class="sz-grid"><div class="sz-left"><div class="ss-layers">${layerHtml}</div>
       <button type="button" class="sz-mini" data-ladd>+ Add a layer</button>
       <p class="sz-legend"><span class="sz-star">*</span> Needed for the result.</p></div>
-    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption>${cyl ? `<button type="button" class="ss-smooth ss-oswitch" role="switch" aria-checked="${OUTEDIT}" data-outedit><span class="ss-sw" aria-hidden="true"></span>Edit layer shape</button>` : ''}<details class="ss-snap"><summary>Snapping <small>(${v.zS === 0 ? 'off' : 'on'})</small></summary><div class="ss-snapbox">
-    <button type="button" class="ss-smooth" role="switch" aria-checked="${v.zS !== 0}" data-snapall><span class="ss-sw" aria-hidden="true"></span>Snapping</button>
+    <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption>${cyl ? `<button type="button" class="ss-smooth ss-oswitch" role="switch" aria-checked="${OUTEDIT}" data-outedit><span class="ss-sw" aria-hidden="true"></span>Edit layer shape</button>` : ''}<div class="ss-snaprow"><button type="button" class="ss-smooth" role="switch" aria-checked="${v.zS !== 0}" data-snapall><span class="ss-sw" aria-hidden="true"></span>Snapping</button><details class="ss-snap"><summary aria-label="Snapping options" title="Snapping options"></summary><div class="ss-snapbox">
     ${[['zL', 'Layer to layer', 'a point jumps onto another layer\'s corner or side'], ['zG', 'Glass to layer', 'a point jumps onto the glass'], ['zP', 'Parallel', 'level with the next point, parallel to the glass'], ['zR', '90°', 'a right angle at the point']].map(([k, lab, tip]) => `<label class="sz-tick" title="${tip}"><input type="checkbox" data-snapk="${k}" ${v[k] !== 0 ? 'checked' : ''} ${v.zS === 0 ? 'disabled' : ''}> ${lab}</label>`).join('')}
-    <p class="ss-gaphelp">Works while you drag the corners and sides of an outline (within about 1 ${lenU}).</p></div></details><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
+    <p class="ss-gaphelp">Works while you drag the corners and sides of an outline (within about 1 ${lenU}).</p></div></details></div><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
       <figure class="sz-draw"><figcaption>Seen from the side <span class="ss-viewname" data-viewname></span></figcaption><p class="ss-rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg> Drag to rotate</p><div class="ss-views" role="group" aria-label="Turn the side view">${['Front', 'Right', 'Back', 'Left'].map((n, i) => `<button type="button" class="sz-mini" data-view="${i * 90}">${n}</button>`).join('')}</div><div class="ss-sidebox" data-side></div><p class="sz-hint" data-shint aria-live="polite"></p></figure>` : ''}</div></div>
     <div class="tl-out" data-sout></div><div class="sz-notes" data-snotes></div>`;
 
@@ -159,7 +160,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((inp) => inp.addEventListener('input', () => {
     const kind = inp.dataset.kind as Kind, nn = parseNum(inp.value.replace(/[−–]/g, '-')), signed = /a\d+h\d+$|ob\d+$|oh\d+$/.test(inp.dataset.k!), bad = inp.value.trim() !== '' && (nn == null || (nn < 0 && !signed));
     inp.toggleAttribute('aria-invalid', bad);
-    v[inp.dataset.k!] = nn == null || (nn < 0 && !signed) ? undefined : kind === 'num' ? nn : st.unit === 'i' ? UNITS[kind].from(nn) : nn;
+    v[inp.dataset.k!] = nn == null || (nn < 0 && !signed) ? undefined : kind === 'num' ? nn : kind === 'len' ? Math.round((st.unit === 'i' ? UNITS[kind].from(nn) : nn) * 10) / 10 : st.unit === 'i' ? UNITS[kind].from(nn) : nn;   /* 20 Dec: lengths keep 1 decimal (1 mm is the finest) */
     save(st); update(); onChange();
   }));
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((s) => s.addEventListener('focusin', () => { const i = +s.dataset.sel!; if (SEL !== i) { SEL = i; update(); } }));
@@ -304,7 +305,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const keep = (_: unknown, z: number) => z !== k; const sides = O.sides.filter(keep), depths = O.depths.filter(keep);   // the side before it now runs to the next point
     setOutline(v, i, O.corners.filter(keep), sides, depths); SEL = i; rebuild(); });
   // typing a side's length moves its end point along the side (closer to or further from the point before it)
-  box.querySelectorAll<HTMLInputElement>('[data-olen]').forEach((inp) => inp.addEventListener('change', () => { if (!f) return; const [i, k] = pair(inp, 'data-olen'), nn = parseNum(inp.value), want = nn == null ? null : st.unit === 'i' ? UNITS.len.from(nn) : nn;
+  box.querySelectorAll<HTMLInputElement>('[data-olen]').forEach((inp) => inp.addEventListener('change', () => { if (!f) return; const [i, k] = pair(inp, 'data-olen'), nn = parseNum(inp.value), want = nn == null ? null : Math.round((st.unit === 'i' ? UNITS.len.from(nn) : nn) * 10) / 10;
     const O = readOutline(v, i), n = O.corners.length, A = O.corners[k], b2 = (k + 1) % n, B = O.corners[b2], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
     if (want === null || !(want > 0) || len < 1e-6) { rebuild(); return; }
     // Side x-y: typing its length moves point x (this row's point) along the side, closer to or further from point y, which stays put
@@ -335,6 +336,15 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       const tg = e.target as Element, ts = tg.getAttribute('data-tsel'), hl = tg.getAttribute('data-hlock');
       if (ts !== null) { e.preventDefault(); SEL = +ts; if (EDIT()) { dropUntouched(layersOf(v)[SEL].i); tryOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
       if (hl !== null) { e.preventDefault(); const i = +hl; if (v[`s${i}x`] === 1) return; if (v[`s${i}xh`] === 1) delete v[`s${i}xh`]; else v[`s${i}xh`] = 1; SEL = i; anchor = '[data-top]'; rebuild(); return; }
+      // 20 Dec: click a layer's edge or inside its shape (not a handle) to edit that layer; its number and lock keep working
+      if (TOPMAP && f && !tg.closest('[data-oc],[data-oe],[data-ob],[data-os],[data-ovt],[data-tpt],[data-tedge],[data-tgap],[data-tsel],[data-hlock],[data-drag],[data-padd],[data-pdel]')) {
+        const q0 = TOPMAP.inv(...svgXY(e)), tol = 9 / TOPMAP.k, dseg = (p: P, a2: P, b2: P): number => { const dx = b2[0] - a2[0], dy = b2[1] - a2[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a2[0]) * dx + (p[1] - a2[1]) * dy) / l2)); return Math.hypot(p[0] - a2[0] - t * dx, p[1] - a2[1] - t * dy); };
+        let pick = -1;
+        layersOf(v).forEach((Ly2, kk) => { const O2 = outlineOf(f, v, Ly2.i), poly2 = O2 ? O2.poly : f.inner;   // the layer's own shape, or the whole floor
+          let hit = inside(q0, poly2); for (let z = 0; !hit && z < poly2.length; z++) if (dseg(q0, poly2[z], poly2[(z + 1) % poly2.length]) <= tol) hit = true;
+          if (hit) pick = kk; });   // the topmost layer under the click (the last one listed)
+        if (pick >= 0) { e.preventDefault(); SEL = pick; if (EDIT()) { dropUntouched(layersOf(v)[SEL].i); tryOutline(layersOf(v)[SEL].i); OPENO.add(SEL); anchor = '[data-top]'; rebuild(); } else update(); return; }
+      }
       const oc = tg.getAttribute('data-oc'), oe = tg.getAttribute('data-oe'), ob = tg.getAttribute('data-ob'), os = tg.getAttribute('data-os'), ovt = tg.getAttribute('data-ovt');
       if ((oc ?? oe ?? ob ?? os ?? ovt) !== null && TOPMAP) { const Lo = layersOf(v)[SEL]; if (!Lo) return; e.preventDefault();
         const now2 = performance.now(), dbl2 = now2 - tT < 380 && Math.hypot(e.clientX - tX, e.clientY - tY) < 14; tT = dbl2 ? 0 : now2; tX = e.clientX; tY = e.clientY;
