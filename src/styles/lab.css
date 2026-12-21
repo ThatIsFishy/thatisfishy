@@ -661,3 +661,6 @@ html.ps-open { overflow: hidden; }
 
 /* 20 Dec: the triangle and circle beside the Vertical and Bulge switches sit in the middle of the switch */
 .lab .ss-sw-ico { display: inline-block; align-self: flex-end; margin: 0 0 .36rem .35rem; vertical-align: middle; }
+/* 20 Dec: the switch icons are the top-view handles, without the dashed line */
+.lab .ss-sw-hill { fill: var(--surface); stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 2 1.5; }
+.lab .ss-sw-bulge { fill: var(--surface); stroke: var(--water); stroke-width: 2; stroke-dasharray: 2 1.5; }
