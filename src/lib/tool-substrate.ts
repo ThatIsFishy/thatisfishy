@@ -88,7 +88,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
         + `<div class="ss-addline"><button type="button" class="ss-link" data-oadd="${i}:${k}" ${full || lockH ? 'disabled' : ''} title="A new point between ${k + 1} and ${nx}" aria-label="Add a point between ${k + 1} and ${nx}">+ point</button></div>`;
     }).join('');
     return `<details class="ss-mids ss-plist" data-fold="${i}"${OPENF.has(i) || (own && !SHUTF.has(i)) ? ' open' : ''}><summary>Side points <small>(${n} of up to ${mx})</small></summary><div class="ss-sgrps">
-      <p class="ss-gaphelp">All lengths are in ${lenU}. Each row is a side, from its point to the next. — straight · ⌒ curve: Height + = hill, − = valley (from the straight line), From = where its top is. ↔ back to the middle. ${full ? `This layer has the most points it can have: 1 for every 5 ${lenU} of half the way around.` : ''}</p>
+      <p class="ss-gaphelp">All lengths are in ${lenU}. Each row is a side, from its point to the next. Height: + hill, − valley. Bulge: + out, − in.</p>
       ${rows}<div class="ss-pfoot"><button type="button" class="sz-mini" data-oreset="${i}" ${lockH ? 'disabled' : ''}>↺ Reset layer</button></div></div></details>`;
   };
   const layerHtml = layers.map((L) => {
@@ -163,6 +163,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     v[inp.dataset.k!] = nn == null || (nn < 0 && !signed) ? undefined : kind === 'num' ? nn : kind === 'len' ? Math.round((st.unit === 'i' ? UNITS[kind].from(nn) : nn) * 10) / 10 : st.unit === 'i' ? UNITS[kind].from(nn) : nn;   /* 20 Dec: lengths keep 1 decimal (1 mm is the finest) */
     save(st); update(); onChange();
   }));
+  box.querySelectorAll<HTMLInputElement>('.ss-layers input[data-kind="len"], .ss-layers input[data-olen]').forEach((inp) => inp.addEventListener('input', () => { inp.value = inp.value.replace(/([.,]\d)\d+/, '$1'); }));   /* 20 Dec: 1 decimal at most, as typed */
   box.querySelectorAll<HTMLElement>('[data-sel]').forEach((s) => s.addEventListener('focusin', () => { const i = +s.dataset.sel!; if (SEL !== i) { SEL = i; update(); } }));
   box.querySelectorAll<HTMLSelectElement>('[data-type]').forEach((s) => s.addEventListener('change', () => { v[`s${s.dataset.type}t`] = +s.value; rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-surf]').forEach((b) => b.addEventListener('click', () => { const [i, si] = b.dataset.surf!.split(':').map(Number);
