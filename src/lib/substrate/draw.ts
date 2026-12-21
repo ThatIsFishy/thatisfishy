@@ -21,10 +21,13 @@ function outlineHandles(f: Sub['floor'] & object, v: Values, L: Layer, OL: Outli
     let nx = B[1] - A[1], ny = -(B[0] - A[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; if (((A[0] + B[0]) / 2 - cx) * nx + ((A[1] + B[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
     const bul = v[`s${L.i}og${j}`] === 1 ? v[`s${L.i}ob${j}`] ?? 0 : 0, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ee = v[`s${L.i}oe${j}`], pk = v[`s${L.i}og${j}`] === 1 && typeof ee === 'number' ? Math.min(0.95, Math.max(0.05, ee / sl)) : 0.5;
     const at2 = (t: number, off: number) => T([A[0] + (B[0] - A[0]) * t + nx * off, A[1] + (B[1] - A[1]) * t + ny * off]);
-    if (v[`s${L.i}og${j}`] === 1) { const M = at2(pk, bul);
+    /* 20 Dec: the hill icon sits a few px outside the dashed line and the bulge icon a few px inside, on the one line */
+    const SN = ((): number[] => { const dx = TB[0] - TA[0], dy = TB[1] - TA[1], l = Math.hypot(dx, dy) || 1; let q = [-dy / l, dx / l]; const C = T([cx, cy]), mx = (TA[0] + TB[0]) / 2, my = (TA[1] + TB[1]) / 2; if ((mx - C[0]) * q[0] + (my - C[1]) * q[1] < 0) q = [-q[0], -q[1]]; return q; })();
+    const OFF = 4, offsetS = (p: number[], d: number) => [p[0] + SN[0] * d, p[1] + SN[1] * d];
+    if (v[`s${L.i}og${j}`] === 1) { const M = offsetS(at2(pk, bul), -OFF);
       o += `<g class="ss-gapdot"><circle cx="${M[0].toFixed(1)}" cy="${M[1].toFixed(1)}" r="4" class="ss-handle"/></g>` + (lockH ? '' : `<circle cx="${M[0].toFixed(1)}" cy="${M[1].toFixed(1)}" r="8" class="ss-hit" data-ob="${j}"><title>The top of the curve: drag in or out, and along the side</title></circle>`); }
     if (v[`s${L.i}ov${j}`] === 1) { const vt = v[`s${L.i}ot${j}`], vp = typeof vt === 'number' ? Math.min(0.95, Math.max(0.05, vt / sl)) : 0.5, hh = v[`s${L.i}oh${j}`] ?? 0;
-      const bowAt2 = (t: number) => (t <= pk ? 1 - (1 - t / pk) ** 2 : 1 - ((t - pk) / (1 - pk)) ** 2), V = at2(vp, bul * bowAt2(vp)), up = hh >= 0 ? -1 : 1;
+      const bowAt2 = (t: number) => (t <= pk ? 1 - (1 - t / pk) ** 2 : 1 - ((t - pk) / (1 - pk)) ** 2), V = offsetS(at2(vp, bul * bowAt2(vp)), OFF), up = hh >= 0 ? -1 : 1;
       o += `<path d="M${(V[0] - 5).toFixed(1)} ${(V[1] - up * 3).toFixed(1)}L${(V[0] + 5).toFixed(1)} ${(V[1] - up * 3).toFixed(1)}L${V[0].toFixed(1)} ${(V[1] + up * 5).toFixed(1)}Z" class="ss-vtop"/>`;
       if (!lockH) o += `<circle cx="${V[0].toFixed(1)}" cy="${V[1].toFixed(1)}" r="8" class="ss-hit ss-thit" data-ovt="${j}"><title>The top of the ${hh > 0 ? 'hill' : hh < 0 ? 'valley' : 'curve'} (${num(show('len', hh, u))} ${UNITS.len[u]}): drag along the side</title></circle>`; }
     if (e2.slope && !lockH) { const S2 = at2(pk, bul - e2.slope);
