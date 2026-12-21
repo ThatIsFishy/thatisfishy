@@ -658,3 +658,6 @@ html.ps-open { overflow: hidden; }
 /* 20 Dec: the drawings follow the scroll down the side points list, and stop at its bottom (the taller column) */
 @media (min-width: 52.01rem) { .lab .sz-grid > .sz-right { position: sticky; top: calc(var(--top-h, 4rem) + 1rem); align-self: start; } }
 .lab .tp-panel:has(.sz-right) { overflow: visible; }
+
+/* 20 Dec: the triangle and circle beside the Vertical and Bulge switches sit in the middle of the switch */
+.lab .ss-sw-ico { display: inline-block; align-self: flex-end; margin: 0 0 .36rem .35rem; vertical-align: middle; }

@@ -21,8 +21,8 @@ const OPENO = new Set<number>();   // open "Layer shape" folds
 const OPENF = new Set<number>();
 const OPENA = new Set<string>();
 // the cliff (a straight drop) and the slope (a ramp) as small icons
-const HILL_SW = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="margin-left:.35rem;vertical-align:middle"><polygon points="2,12 14,12 8,4" fill="#BA7517"/></svg>`;
-const BULGE_SW = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="margin-left:.35rem;vertical-align:middle"><circle cx="8" cy="8" r="5" fill="#378ADD"/></svg>`;
+const HILL_SW = `<svg class="ss-sw-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><polygon points="2,12 14,12 8,4" fill="#BA7517"/></svg>`;
+const BULGE_SW = `<svg class="ss-sw-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="#378ADD"/></svg>`;
 const CLIFF_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><title>Cliff: the edge drops straight down</title><path d="M2 13h6V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
 const SLOPE_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><title>Slope: the edge runs down gently</title><path d="M2 13L13 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2 13h11" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/></svg>`;
 const TOPO = new Map<string, boolean>();   // Topography folds: open or closed as he left them (default: open when a switch is on)
