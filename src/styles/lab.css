@@ -654,3 +654,7 @@ html.ps-open { overflow: hidden; }
 
 /* 20 Dec: on a narrow screen (1280 px) the From box and ↔ go onto a third row instead of being cut off */
 .lab .ss-hb { flex-wrap: wrap; }
+
+/* 20 Dec: the drawings follow the scroll down the side points list, and stop at its bottom (the taller column) */
+@media (min-width: 52.01rem) { .lab .sz-grid > .sz-right { position: sticky; top: calc(var(--top-h, 4rem) + 1rem); align-self: start; } }
+.lab .tp-panel:has(.sz-right) { overflow: visible; }
