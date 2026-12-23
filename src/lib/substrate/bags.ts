@@ -91,7 +91,7 @@ const nextLetter = (bags: Bag[]) => { let n = 0; while (bags.some((b) => b.n ===
 
 // ---------- the page ----------
 let BSEL = -1;   // the chosen bag (-1 = a layer is being worked on)
-let FLASH: { at: [P, P]; side: boolean; until: number } | null = null;
+let FLASH: { i: number; side: boolean; until: number } | null = null;
 let MSG = '';
 export type BagCtx = { box: HTMLElement; st: Store; f: () => Floor; maxH: () => number; onChange: () => void };
 export type BagUI = { draw: () => void; cards: () => void };
@@ -112,17 +112,18 @@ export function mountBags(C: BagCtx): BagUI {
   const lockSvg = (on: boolean) => `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 ${on ? '8 0v4' : '7.8-1.2'}"></path></svg>`;
 
   function cards() {
-    const f = C.f(), bags = readBags(v), max = maxBags(f);
+    const f = C.f(), bags = readBags(v), max = maxBags(f), had = cardBox.contains(document.activeElement) ? (document.activeElement as HTMLElement).id : '';
     cardBox.innerHTML = bags.map((b, i) => {
       const on = i === BSEL;
       const field = (k: string, label: string, val: number, ro = (k === 'l' || k === 'w' ? b.lockH : b.lockV) ? 'readonly' : '') => `<div><label for="bg-${i}-${k}">${label}${tag()}</label><input id="bg-${i}-${k}" type="text" inputmode="decimal" autocomplete="off" data-bf="${i}:${k}" value="${L(val)}" ${ro}></div>`;
       return `<section class="ss-bag-card${on ? ' ss-bag-on' : ''}" style="--lc:${colour(b.ty)}" data-bcard="${i}">
-        <header><button type="button" class="ss-bag-name" data-bsel="${i}" aria-expanded="${on}"><b>Bag ${bagName(b.n)}</b> <span>${typeName(b.ty)}</span></button>
+        <header><button type="button" class="ss-bag-name" data-bsel="${i}" aria-expanded="${on}"><i class="ss-caret" aria-hidden="true">${on ? '▾' : '▸'}</i><b>Bag ${bagName(b.n)}</b> <span>${typeName(b.ty)}</span></button>
         <span class="sz-tools"><button type="button" class="sz-mini" data-bcopy="${i}" ${bags.length >= max ? 'disabled' : ''} title="A new bag with the same values">⧉ Copy</button><button type="button" class="sz-ic ss-lock" data-block="${i}" aria-pressed="${b.lock}" aria-label="${b.lock ? 'Unlock' : 'Lock'} bag ${bagName(b.n)}">${lockSvg(b.lock)}</button><button type="button" class="sz-ic sz-x" data-bdel="${i}" aria-label="Remove bag ${bagName(b.n)}">×</button></span></header>
         ${on ? `<div class="tl-in ss-typerow"><div><label for="bg-${i}-ty">Type</label><select id="bg-${i}-ty" data-bty="${i}">${TYPES.map((t, k) => `<option value="${k}" ${k === b.ty ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}<option value="-1" ${b.ty < 0 ? 'selected' : ''}>Empty (a hole)</option></select></div></div>
         <div class="ss-bag-grid">${field('l', 'Length', b.l)}${field('w', 'Width', b.w)}${field('t', 'Thickness', b.t)}${field('z', 'Bottom, from the glass', b.z)}</div>
         ${b.lock ? '<p class="ss-locknote">Locked: this bag keeps its place and shape.</p>' : b.lockH || b.lockV ? `<p class="ss-locknote">${b.lockH && b.lockV ? 'Locked in both drawings.' : b.lockH ? 'Locked in the top view: it cannot be moved, turned or resized.' : 'Locked in the side view: its height stays.'}</p>` : ''}<p class="sz-need" data-bmsg role="alert">${esc(MSG)}</p>` : ''}</section>`;
     }).join('');
+    if (had) box.querySelector<HTMLElement>(`#${had}`)?.focus({ preventScroll: true });
     addBtn.disabled = bags.length >= max;
     count.textContent = `${bags.length} of ${max} bags`;
     if (BSEL >= 0 && !layerHelp[1]) layerHelp[1] = shint?.textContent ?? '';
@@ -155,7 +156,7 @@ export function mountBags(C: BagCtx): BagUI {
     if (!bags.length) return;
     const stack = surfaceAt(), NS = 'http://www.w3.org/2000/svg';
     const info = bags.map((b) => { const th = stack([b.x, b.y]); let h = 0, at = -1; th.forEach((t, k) => { if (at < 0 && h + t > b.z + 0.05) at = k; h += t; }); return { surf: h, at }; });
-    const order = bags.map((_, i) => i).sort((p, q) => bags[p].z + bags[p].t - (bags[q].z + bags[q].t) || (p === BSEL ? 1 : q === BSEL ? -1 : 0));
+    const order = bags.map((_, i) => i).sort((p, q) => (drag && p === drag.i ? 1 : drag && q === drag.i ? -1 : 0) || bags[p].z + bags[p].t - (bags[q].z + bags[q].t) || (p === BSEL ? 1 : q === BSEL ? -1 : 0));
     const top = topBox?.querySelector('svg');
     if (top && TOPMAP) {
       const T = TOPMAP.T, g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'ss-bagsvg');
@@ -180,7 +181,7 @@ export function mountBags(C: BagCtx): BagUI {
           K.forEach((p, k) => { out += `<rect x="${p[0] - 3.5}" y="${p[1] - 3.5}" width="7" height="7" class="ss-bag-handle"/><circle cx="${p[0]}" cy="${p[1]}" r="9" class="ss-hit" data-bh="${BSEL}:${k}"><title>Drag to change the size</title></circle>`; });
         }
       }
-      if (FLASH && !FLASH.side && performance.now() < FLASH.until) { const [p, q] = FLASH.at.map(T); out += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" class="ss-bag-hit"/>`; }
+      out += redLines(bags, false, T);
       g.innerHTML = out + tabRows(top, bags, false); top.appendChild(g);
     }
     const sd = sideBox?.querySelector('svg');
@@ -193,38 +194,79 @@ export function mountBags(C: BagCtx): BagUI {
         out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="ss-bag${i === BSEL ? ' ss-bag-sel' : ''}${covered ? ' ss-bag-covered' : ''}${b.ty < 0 ? ' ss-bag-empty' : ''}${b.lockV ? ' ss-bag-locked' : ''}" fill="${b.ty < 0 ? 'var(--ss-hole)' : TYPES[b.ty].colour}" data-bag="${i}"><title>Bag ${bagName(b.n)}${b.lockV ? ' (locked)' : ': drag up or down'}</title></rect>`
           + `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2).toFixed(1)}" class="ss-bag-letter" text-anchor="middle" dominant-baseline="central">${bagName(b.n)}</text>`;
       });
-      if (FLASH && FLASH.side && performance.now() < FLASH.until) { const [p, q] = FLASH.at; out += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" class="ss-bag-hit"/>`; }
+      out += redLines(bags, true, (q) => q);
       g.innerHTML = out + tabRows(sd, bags, true); sd.appendChild(g);
     }
   }
 
   // ---------- choosing ----------
-  const keep = (el: Element | null, fn: () => void) => { const a = el?.getBoundingClientRect().top; fn(); const z = el?.getBoundingClientRect().top; if (a !== undefined && z !== undefined && Math.abs(z - a) > 1) window.scrollBy(0, z - a); };
+  const keep = (el: Element | null, fn: () => void) => {   // the page stays put: after a redraw the NEW copy of the box is measured
+    const nr = el?.getAttribute('data-bcard'), a = el?.getBoundingClientRect().top; fn();
+    const now = nr != null ? box.querySelector(`[data-bcard="${nr}"]`) : el, z = now?.getBoundingClientRect().top;
+    if (a !== undefined && z !== undefined && Math.abs(z - a) > 1) window.scrollBy(0, z - a);
+  };
   const select = (i: number, anchor: Element | null) => { if (i === BSEL) return; BSEL = i; MSG = ''; keep(anchor, () => { cards(); draw(); }); };
 
-  // ---------- blocked: the red line for 1 second, and a short note ----------
-  let lastHit: null | string | number = null;
+  // ---------- touching: EVERY side that touches the glass or a bag is red for 1 second; parted = gone at once ----------
+  let touched = new Set<string>();
   const nameOf = (bags: Bag[], w: string | number) => (w === 'glass' ? 'the glass' : w === 'top' ? 'the top of the tank' : w === 'floor' ? 'the bottom glass' : `Bag ${bagName(bags[w as number].n)}`);
   const segDist = (p: P, a: P, b: P) => { const ex = b[0] - a[0], ey = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey || 1))); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t); };
   const polyDist = (p: P, poly: P[]) => Math.min(...poly.map((a, k) => segDist(p, a, poly[(k + 1) % poly.length])));
-  function blocked(bags: Bag[], i: number, why: null | string | number, side: boolean) {
-    if (why === null) { lastHit = null; return; }
-    const hint = side ? shint : thint;
-    if (hint) hint.textContent = `Bag ${bagName(bags[i].n)} is touching ${nameOf(bags, why)}: it cannot go further that way.`;
-    if (why === lastHit) return; lastHit = why;
-    const b = bags[i]; let at: [P, P];
-    if (side && SIDEMAP) {
+  const NEAR = 0.15;
+  type Touch = { key: string; with: string | number; line: [P, P] };
+  function touching(bags: Bag[], i: number, side: boolean): Touch[] {
+    const b = bags[i], out: Touch[] = [], f = C.f();
+    if (!b) return out;
+    if (side) {
+      if (!SIDEMAP) return out;
       const { X, Y, ax, gB } = SIDEMAP, us = bagCorners(b).map((q) => q[0] * ax[0] + q[1] * ax[1]), x0 = X(Math.min(...us)), x1 = X(Math.max(...us));
-      const o = typeof why === 'number' ? bags[why] : null, up = why === 'top' || (o !== null && o.z > b.z), y = Y(gB + (up ? b.z + b.t : b.z));
-      at = [[x0, y], [x1, y]];
-    } else {   // the side of this bag that is against the other thing
-      const K = bagCorners(b), other = typeof why === 'number' ? bagCorners(bags[why]) : C.f().inner;
-      const score = (k: number) => { const p = K[k], q = K[(k + 1) % 4]; return [0.1, 0.5, 0.9].reduce((s, t) => s + polyDist([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], other), 0); };
-      const k = [0, 1, 2, 3].sort((p, q) => score(p) - score(q))[0];
-      at = [K[k], K[(k + 1) % 4]];
+      const add = (w: string | number, z: number) => out.push({ key: `${z > b.z ? 'top' : 'bottom'}:${w}`, with: w, line: [[x0, Y(gB + z)], [x1, Y(gB + z)]] });
+      if (b.z <= 0.05) add('floor', b.z);
+      if (b.z + b.t >= C.maxH() - 0.05) add('top', b.z + b.t);
+      bags.forEach((o, j) => { if (j === i || !overlap2(bagCorners(b), bagCorners(o))) return;
+        if (Math.abs(b.z - (o.z + o.t)) < 0.05) add(j, b.z); else if (Math.abs(o.z - (b.z + b.t)) < 0.05) add(j, b.z + b.t); });
+      return out;
     }
-    FLASH = { at, side, until: performance.now() + 1000 };
+    const K = bagCorners(b);
+    const against = (w: string | number, poly: P[]) => {
+      const sides = [0, 1, 2, 3].filter((k) => { const p = K[k], q = K[(k + 1) % 4];
+        for (let t = 0.1; t < 0.91; t += 0.05) if (polyDist([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], poly) < NEAR) return true;
+        return poly.some((c) => segDist(c, p, q) < NEAR && Math.hypot(c[0] - p[0], c[1] - p[1]) > 0.4 && Math.hypot(c[0] - q[0], c[1] - q[1]) > 0.4); });
+      if (!sides.length) {   // only a corner touches (a turned bag): the side beside that corner which lies closest
+        const c = [0, 1, 2, 3].find((k) => polyDist(K[k], poly) < NEAR);
+        if (c !== undefined) { const d = (k: number) => polyDist([(K[k][0] + K[(k + 1) % 4][0]) / 2, (K[k][1] + K[(k + 1) % 4][1]) / 2], poly); sides.push(d(c) < d((c + 3) % 4) ? c : (c + 3) % 4); } }
+      sides.forEach((k) => out.push({ key: `${k}:${w}`, with: w, line: [K[k], K[(k + 1) % 4]] }));
+    };
+    against('glass', f.inner);
+    bags.forEach((o, j) => { if (j !== i && Math.min(b.z + b.t, o.z + o.t) - Math.max(b.z, o.z) > EPS && !overlap2(K, bagCorners(o))) against(j, bagCorners(o)); });
+    return out;
+  }
+  function feel(bags: Bag[], i: number, why: null | string | number, side: boolean) {
+    const now = touching(bags, i, side), fresh = now.some((t) => !touched.has(t.key));
+    touched = new Set(now.map((t) => t.key));
+    const hint = side ? shint : thint, what = [...new Set([...now.map((t) => t.with), ...(why === null ? [] : [why])])];
+    if (hint && what.length && (fresh || why !== null)) hint.textContent = `Bag ${bagName(bags[i].n)} is touching ${what.map((w) => nameOf(bags, w)).join(' and ')}.`;
+    if (!fresh) return;
+    FLASH = { i, side, until: performance.now() + 1000 };
     setTimeout(() => { if (FLASH && performance.now() >= FLASH.until - 20) { FLASH = null; box.querySelectorAll('.ss-bag-hit').forEach((e) => e.remove()); } }, 1010);
+  }
+  const redLines = (bags: Bag[], side: boolean, T: (q: P) => P) => (FLASH && FLASH.side === side && performance.now() < FLASH.until
+    ? touching(bags, FLASH.i, side).map((t) => { const [p, q] = t.line.map(T); return `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" class="ss-bag-hit"/>`; }).join('') : '');
+
+  // ---------- 8: a moved bag may cross other bags; let go inside one = it jumps to the nearest free place ----------
+  function settle(bags: Bag[], i: number, start: Bag): [Bag, string] {
+    const b = bags[i], f = C.f(), maxH = C.maxH(), test = (x: Bag) => blocker(f, maxH, bags, i, x);
+    const under = bags.find((o, j) => j !== i && bagsOverlap(b, o));
+    if (!under) return [b, ''];
+    const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]), spots: P[] = [];
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.25) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.25) spots.push([r3(x), r3(y)]);
+    spots.sort((p, q) => Math.hypot(p[0] - b.x, p[1] - b.y) - Math.hypot(q[0] - b.x, q[1] - b.y));
+    const free = (z: number) => { for (const [x, y] of [[b.x, b.y] as P, ...spots]) { const c = { ...b, x, y, z }; if (test(c) === null) return c; } return null; };
+    const side = free(b.z);
+    if (side) return [walk(side, b, test, ['x', 'y'])[0], `Bag ${bagName(b.n)} moved to the free side.`];
+    if (!b.lockV) for (const z of [...new Set(bags.flatMap((o, j) => (j === i ? [] : [r3(o.z + o.t), r3(o.z - b.t)])))].filter((z) => z >= 0).sort((p, q) => Math.abs(p - b.z) - Math.abs(q - b.z))) {
+      const c = free(z); if (c) return [c, `No free side: Bag ${bagName(b.n)} went ${z > b.z ? 'on top' : 'underneath'}.`]; }
+    return [start, 'There is no free place for it there, so it went back.'];
   }
 
   // ---------- snapping (the Snapping menu's "Bags" box; the other boxes say what it jumps to) ----------
@@ -263,7 +305,7 @@ export function mountBags(C: BagCtx): BagUI {
     if (isSide ? b.lockV : b.lockH) { const hint = isSide ? shint : thint; if (hint) hint.textContent = `Bag ${bagName(b.n)} is locked.`; return; }
     const p = at(el, e), p0: P = isSide ? p : TOPMAP!.inv(...p);
     drag = { i, mode: isSide ? 'height' : hr !== null ? 'turn' : hh !== null ? 'size' : 'move', k: hh !== null ? +hh.split(':')[1] : 0, start: b, p0, id: e.pointerId };
-    lastHit = null; el.setPointerCapture(e.pointerId);
+    touched = new Set(touching(bags, i, isSide).map((t) => t.key)); el.setPointerCapture(e.pointerId);
   }
   function move(el: HTMLElement, isSide: boolean, e: PointerEvent) {
     if (!drag || drag.id !== e.pointerId) return;
@@ -280,7 +322,8 @@ export function mountBags(C: BagCtx): BagUI {
       const q = TOPMAP!.inv(...at(el, e));
       if (drag.mode === 'move') {
         const want = { ...cur, x: s.x + q[0] - drag.p0[0], y: s.y + q[1] - drag.p0[1] }, sn = snapPlace(bags, i, want);
-        res = walk(cur, test(sn) === null ? sn : want, test, ['x', 'y']);
+        const glass = (x: Bag) => blocker(f, maxH, [], i, x);   // while moving, only the glass stops it
+        res = walk(cur, glass(sn) === null ? sn : want, glass, ['x', 'y']);
       } else if (drag.mode === 'turn') {
         let a = snapTurn(bags, i, Math.round((Math.atan2(q[1] - cur.y, q[0] - cur.x) * 180) / Math.PI + 90));
         while (a - cur.a > 180) a -= 360; while (a - cur.a < -180) a += 360;
@@ -289,19 +332,32 @@ export function mountBags(C: BagCtx): BagUI {
         const o = bagCorners(s)[(drag.k + 2) % 4], sx = drag.k === 1 || drag.k === 2 ? 1 : -1, sy = drag.k > 1 ? 1 : -1;
         const c = Math.cos((s.a * Math.PI) / 180), sn = Math.sin((s.a * Math.PI) / 180), dx = q[0] - o[0], dy = q[1] - o[1];
         const l = Math.max(MIN, Math.round(sx * (dx * c + dy * sn) * 2) / 2), w = Math.max(MIN, Math.round(sy * (-dx * sn + dy * c) * 2) / 2);
-        const make = (m: number): Bag => { const nl = cur.l + (l - cur.l) * m, nw = cur.w + (w - cur.w) * m; return { ...cur, l: r3(nl), w: r3(nw), x: r3(o[0] + ((sx * nl) / 2) * c - ((sy * nw) / 2) * sn), y: r3(o[1] + ((sx * nl) / 2) * sn + ((sy * nw) / 2) * c) }; };
-        const why = test(make(1));
-        if (why === null) res = [make(1), null];
-        else { let lo = 0, hi = 1; for (let it = 0; it < 10; it++) { const m = (lo + hi) / 2; if (test(make(m)) === null) lo = m; else hi = m; } res = [make(lo), why]; }
+        const make = (nl: number, nw: number): Bag => ({ ...cur, l: r3(nl), w: r3(nw), x: r3(o[0] + ((sx * nl) / 2) * c - ((sy * nw) / 2) * sn), y: r3(o[1] + ((sx * nl) / 2) * sn + ((sy * nw) / 2) * c) });
+        let nb = cur, why: null | string | number = test(make(l, w));
+        if (why === null) nb = make(l, w);
+        else for (const k of ['l', 'w', 'l'] as const) {   // each size goes as far as it can, so the corner keeps following
+          const at2 = (val: number) => (k === 'l' ? make(val, nb.w) : make(nb.l, val)), goal = k === 'l' ? l : w;
+          if (test(at2(goal)) === null) { nb = at2(goal); continue; }
+          let lo = nb[k], hi = goal; for (let it = 0; it < 12; it++) { const m = (lo + hi) / 2; if (test(at2(m)) === null) lo = m; else hi = m; }
+          if (test(at2(lo)) === null) nb = at2(lo);
+        }
+        res = [nb, why];
       }
     }
     const [nb, why] = res;
     bags[i] = nb; writeBags(v, bags);
-    blocked(bags, i, why, isSide);
+    feel(bags, i, why, isSide);
     draw();
     cardBox.querySelectorAll<HTMLInputElement>(`[data-bf^="${i}:"]`).forEach((inp) => { inp.value = L(nb[inp.dataset.bf!.split(':')[1] as 'l' | 'w' | 't' | 'z']); });
   }
-  const up = (e: PointerEvent) => { if (!drag || drag.id !== e.pointerId) return; e.stopImmediatePropagation(); drag = null; save(st); C.onChange(); draw(); };
+  const up = (e: PointerEvent) => {
+    if (!drag || drag.id !== e.pointerId) return; e.stopImmediatePropagation();
+    const d = drag; drag = null;
+    const bags = readBags(v); let note = '';
+    if (d.mode === 'move' && bags[d.i]) { const [nb, why] = settle(bags, d.i, d.start); bags[d.i] = nb; writeBags(v, bags); note = why; if (why) { FLASH = null; } }
+    save(st); C.onChange(); cards(); draw();
+    if (note && thint) thint.textContent = note;
+  };
   ([[topBox, false], [sideBox, true]] as [HTMLElement | null, boolean][]).forEach(([el, isSide]) => {
     if (!el) return;
     el.addEventListener('pointerdown', (e) => down(el, isSide, e), true);

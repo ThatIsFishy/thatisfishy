@@ -28,6 +28,7 @@ const CLIFF_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden=
 const SLOPE_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><title>Slope: the edge runs down gently</title><path d="M2 13L13 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2 13h11" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/></svg>`;
 const TOPO = new Map<string, boolean>();   // Topography folds: open or closed as he left them (default: open when a switch is on)
 let preDrag = '';   // the values before a drag: the card is rebuilt only when something moved
+const FOLDL = new Set<number>();   // layer boxes folded to their title row
 const SHUTF = new Set<number>();   // Side points lists closed by hand (an Own shape list starts open)
 let DELASK = '';   // the point waiting for "Delete point N? Yes / No"   // the side rows that are open ("layer:t|o:side")   // the layers whose "Points along the sides" fold is open (kept while the card is drawn again)   // the side view's angle and the layer shown in the top view (kept while the card is drawn again)
 export function renderSubstrate(box: HTMLElement, st: Store, name: string, onChange: () => void, ctx: Ctx = {}) {
@@ -103,8 +104,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     else if (L.surf === 1 || (cyl && L.surf === 2)) depth = field(`s${i}b`, L.smooth ? 'Top at the back' : 'Depth at the back') + field(`s${i}f`, L.smooth ? 'Top at the front' : 'Depth at the front');
     // own shape (not in a cylinder): the depths are on the points of the list below
     const opts = TYPES.map((T, ti) => `<option value="${ti}" ${ti === L.type ? 'selected' : ''}>${esc(T.name)}${ti === OTHER ? '' : ` (about ${num(T.kg)} kg/L)`}</option>`).join('');
-    return `<section class="ss-layer-card${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
-      <header><b>Layer ${i + 1}</b><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
+    return `<section class="ss-layer-card${FOLDL.has(i) ? ' ss-folded' : ''}${L.lock ? ' ss-locked' : ''}" data-sel="${i}" style="--lc:${TYPES[L.type].colour}">
+      <header><button type="button" class="ss-fold" data-lfold="${i}" aria-expanded="${!FOLDL.has(i)}"><i class="ss-caret" aria-hidden="true">${FOLDL.has(i) ? '▸' : '▾'}</i><b>Layer ${i + 1}</b></button><span>${i === 0 ? 'on the glass' : 'on layer ' + i}</span>
         <span class="sz-tools"><button type="button" class="sz-ic" data-lup="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move layer ${i + 1} down">↓</button><button type="button" class="sz-ic" data-ldown="${i}" ${i === layers.length - 1 ? 'disabled' : ''} aria-label="Move layer ${i + 1} up">↑</button><button type="button" class="sz-ic ss-lock" data-llock="${i}" aria-pressed="${L.lock}" aria-label="${L.lock ? 'Unlock' : 'Lock'} layer ${i + 1}" title="${L.lock ? 'Locked: keeps its shape. Click to unlock.' : 'Lock this layer (it keeps its shape)'}">${L.lock ? LOCK : OPEN}</button><button type="button" class="sz-ic sz-x" data-ldel="${i}" ${layers.length <= 1 ? 'disabled' : ''} aria-label="Remove layer ${i + 1}">×</button></span></header>
       <div class="tl-in ss-typerow"><div><label for="in-s${i}t">Type<span class="sz-star" aria-hidden="true">*</span></label><select id="in-s${i}t" data-type="${i}">${opts}</select></div>${L.type === OTHER ? field(`s${i}k`, 'Weight per litre (from the bag)', 'num') : ''}</div>
       <div class="ss-surf" role="group" aria-label="Surface of layer ${i + 1}">${surfNames.map((s, si) => `<button type="button" class="sz-mini" data-surf="${i}:${si}" aria-pressed="${si === L.surf}" ${L.lockV ? 'disabled' : ''}>${s}</button>`).join('')}</div>
@@ -177,6 +178,8 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     v[`s${i}s`] = si; SEL = i; rebuild(); }));
   const n = layers.length, KEYS = (i: number) => Object.keys(v).filter((k) => k.startsWith(`s${i}`) && /^s\d+[a-z]/.test(k) && k.match(/^s(\d+)/)![1] === String(i));
   const moveLayer = (a: number, b: number) => { const A = KEYS(a).map((k) => [k.slice(String(a).length + 1), v[k]] as const), B = KEYS(b).map((k) => [k.slice(String(b).length + 1), v[k]] as const); KEYS(a).forEach((k) => delete v[k]); KEYS(b).forEach((k) => delete v[k]); A.forEach(([r, x]) => (v[`s${b}${r}`] = x)); B.forEach(([r, x]) => (v[`s${a}${r}`] = x)); };
+  box.querySelectorAll<HTMLButtonElement>('[data-lfold]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.lfold!; if (FOLDL.has(i)) FOLDL.delete(i); else FOLDL.add(i);   /* nothing above moves, so no redraw */
+    b.setAttribute('aria-expanded', String(!FOLDL.has(i))); b.querySelector('i')!.textContent = FOLDL.has(i) ? '▸' : '▾'; b.closest('section')!.classList.toggle('ss-folded', FOLDL.has(i)); }));
   box.querySelector('[data-ladd]')!.addEventListener('click', () => { v.sN = n + 1; SEL = n; rebuild(); });
   box.querySelectorAll<HTMLButtonElement>('[data-lup]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.lup!; moveLayer(i, i - 1); rebuild(); }));
   box.querySelectorAll<HTMLButtonElement>('[data-ldown]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.ldown!; moveLayer(i, i + 1); rebuild(); }));

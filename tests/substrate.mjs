@@ -40,11 +40,11 @@ for (const [device, opt] of [['computer', { viewport: { width: 1600, height: 110
   const [bx, by] = await centre(topBag(1)); await p.mouse.move(bx, by); await p.mouse.down(); for (let s = 1; s <= 8; s++) await p.mouse.move(bx - 30 * s, by);
   const red = await p.locator('.ss-bag-hit').count(), note = await p.locator('[data-thint]').innerText();
   b = await bag(1); ok(t('bags never go into each other'), b.x - b.l / 2 >= a.x + a.l / 2 - 0.05 || Math.abs(b.y - a.y) >= (a.w + b.w) / 2 - 0.05, JSON.stringify([a, b]));
-  ok(t('red line appears'), red === 1, String(red)); ok(t('short note'), /touching/.test(note), note);
-  await p.waitForTimeout(1200); ok(t('red line gone after 1 second'), (await p.locator('.ss-bag-hit').count()) === 0);
-  await p.mouse.move(bx - 260, by); ok(t('no new flash while still pushing'), (await p.locator('.ss-bag-hit').count()) === 0);
   await p.mouse.up();
 
+  const setBags = async (list) => { await p.evaluate((list) => { const s = JSON.parse(localStorage.getItem('fishy-tools')); for (const k of Object.keys(s.v)) if (/^bg/.test(k)) delete s.v[k]; s.v.bgN = list.length;
+    list.forEach((q, i) => { for (const [k, x] of Object.entries({ n: i, x: 20, y: 15, l: 15, w: 10, t: 5, z: 0, a: 0, y2: 2, ...q })) s.v[`bg${i}${k}`] = x; }); localStorage.setItem('fishy-tools', JSON.stringify(s)); }, list); await p.reload(); await p.waitForTimeout(500); await p.click('[data-bsel="0"]'); };
+  await setBags([{ x: 8.1, y: 15 }, { n: 1, x: 24, y: 15 }]); await p.click('[data-bsel="1"]'); a = await bag(0);
   ok(t('only the active bag is open'), (await p.locator('.ss-bag-card .ss-bag-grid').count()) === 1 && (await p.locator('.ss-bag-on').getAttribute('data-bcard')) === '1');
   ok(t('active bag shows its length and width'), (await p.locator('[data-top] .ss-bagsvg .ss-slen:visible').count()) === 2);
   ok(t('help line is about bags'), /bag/i.test(await p.locator('[data-thint]').innerText()) || /touching/.test(await p.locator('[data-thint]').innerText()));
@@ -98,6 +98,34 @@ for (const [device, opt] of [['computer', { viewport: { width: 1600, height: 110
     const back = await vals(), diff = Object.keys({ ...keep, ...back }).filter((k) => keep[k] !== back[k]);
     ok(t('upload brings back layers and bags'), diff.length === 0, diff.join(' '));
   }
+  // --- 23 Dec ---
+  const sv = async () => p.evaluate(() => { const s = document.querySelector('[data-top] svg'), r = s.getBoundingClientRect(); return r.width / s.viewBox.baseVal.width; });
+  const reds = () => p.locator('[data-top] .ss-bag-hit').count();
+  await setBags([{ x: 20, y: 15 }]);
+  { const [x, y] = await centre(topBag(0)); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x - 500, y - 500, { steps: 10 });
+    ok(t('corner of the tank: both glass sides are red'), (await reds()) === 2, String(await reds()));
+    await p.mouse.move(x, y, { steps: 10 }); ok(t('moving away removes the red at once'), (await reds()) === 0, String(await reds())); await p.mouse.up(); }
+  await setBags([{ x: 8.1, y: 5.6 }]);
+  { const before = await bag(0), k = await sv(); await drag('[data-top] [data-bh="0:0"]', -40 * k, 8 * k); const q = await bag(0);
+    ok(t('in a corner, resizing still follows in the free direction'), q.w < before.w - 1.5, JSON.stringify(q)); }
+  await setBags([{ x: 8.1, y: 15 }, { x: 27, y: 15, n: 1 }]);
+  { const k = await sv(), s = await p.evaluate(() => { const s = document.querySelector('[data-top] svg'); return +s.querySelector('polygon[data-bag="1"]').getBBox().width / 15; });
+    await drag(topBag(0), 37 * s * k, 0); const q = await bag(0); ok(t('a bag can be moved across another bag'), q.x > 40, JSON.stringify(q));
+    await drag(topBag(0), -18 * s * k, 0); const r = await bag(0), o = await bag(1);
+    ok(t('let go inside a bag: it goes to a free side'), r.z === 0 && (Math.abs(r.x - o.x) >= 14.95 || Math.abs(r.y - o.y) >= 9.95), JSON.stringify([r, o])); }
+  await setBags([{ x: 20, y: 10, l: 53, w: 33, t: 5 }, { n: 1, x: 27, y: 17, l: 53, w: 33, z: 8 }]);
+  await setBags([{ x: 27.5, y: 17.5, l: 30, w: 30 }, { n: 1, x: 27.5, y: 17.5, l: 30, w: 30, z: 10 }]);
+  ok(t('the open bag box has a down arrow'), (await p.locator('[data-bcard="0"] .ss-caret').innerText()) === '▾' && (await p.locator('[data-bcard="1"] .ss-caret').innerText()) === '▸');
+  for (const [k, val] of [['l', '29'], ['t', '4'], ['z', '1']]) { await p.locator('[data-bcard="0"]').evaluate((e) => e.scrollIntoView({ block: 'center' })); const inp = p.locator(`[data-bf="0:${k}"]`);
+    await inp.fill(val); const y0 = await p.evaluate(() => scrollY); await inp.press('Enter'); await p.waitForTimeout(150); const y1 = await p.evaluate(() => scrollY); ok(t(`page stays put after changing ${k}`), Math.abs(y1 - y0) < 3, `${y0} -> ${y1}`); }
+  await p.click('[data-bcard="0"] [data-block]');
+  const bg = await p.locator('[data-bf="0:z"]').evaluate((e) => getComputedStyle(e).backgroundColor), free = await depth.evaluate((e) => getComputedStyle(e).backgroundColor);
+  ok(t('a locked box looks locked'), bg !== free, bg);
+  await p.click('[data-lfold="0"]'); ok(t('a layer box folds'), !(await depth.isVisible()));
+  await p.click('[data-lfold="0"]'); ok(t('...and opens again'), await depth.isVisible());
+  while (await p.locator('[data-bdel]').count()) await p.locator('[data-bdel]').first().click();
+  await p.locator('[data-badd]').click(); await p.locator('[data-badd]').click();
+  for (let i = 0; i < 7; i++) await p.locator('[data-badd]').click();
   // older features still work
   await p.click('[data-ladd]'); await p.waitForTimeout(150); ok(t('add a layer'), (await p.locator('.ss-layer-card').count()) === 2);
   await p.locator('[data-ldel="1"]').click(); await p.click('[data-view="90"]'); ok(t('turn the side view'), (await p.locator('[data-viewname]').innerText()).includes('right'));
