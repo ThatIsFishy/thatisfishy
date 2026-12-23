@@ -162,6 +162,7 @@ export function topSvg(S: Sub, v: Values, view: number, sel: number, u: Unit, ou
   });
   return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="The substrate seen from above"><defs><marker id="ss-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="ss-arrhead"/></marker></defs>${out}</svg>`;
 }
+export let SIDEMAP: { X: (u: number) => number; Y: (z: number) => number; k: number; gB: number; ax: P; toward: P } | null = null;   // the side view's scale (for the bags)
 // the side view: for each step along the view, what touches the glass on that side (solid) and the highest part of
 // each layer further back (pale). The scale is the same from every side, so the tank never changes size while turning.
 // HANDLES (round dots) show exactly what can be dragged: a slope's back and front, each corner of an own shape,
@@ -184,6 +185,7 @@ export function sideSvg(S: Sub, v: Values, view: number, u: Unit): Side {
   const toward: P = [Math.sin(a), Math.cos(a)];   // from the tank towards the viewer
   // a layer still missing a depth counts as 0 and is not drawn (the finished layers always show)
   const fns = layerFns(f, v, S.layers), done = fns.map(Boolean);
+  SIDEMAP = { X, Y, k, gB, ax, toward };
   const zAt = (q: P, kk: number) => { let z = gB; for (let j = 0; j <= kk; j++) z += fns[j] ? Math.max(0, fns[j]!(q)) : 0; return z; };
   let maxTop = gB;
   const xs = f.inner.map((q) => q[0]), ys = f.inner.map((q) => q[1]);

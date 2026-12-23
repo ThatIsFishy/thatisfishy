@@ -67,7 +67,6 @@ export async function upload(file: File, st: Store, names: Record<string, string
   let wb;
   try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); }
   catch { return { ok: false, msg: 'This file could not be read. Please choose an Excel (.xlsx), LibreOffice (.ods) or .csv file.' }; }
-  const known = new Set(allInputs(names).map((i) => i.k));
   const got: Record<string, number> = {}; let skipped = 0; let tools: string[] | undefined; let unit = st.unit; let name: string | undefined;
 
   // 1. the "Data" sheet from a file downloaded here: exact metric values
@@ -78,7 +77,8 @@ export async function upload(file: File, st: Store, names: Record<string, string
       if (k === 'units' && (v === 'm' || v === 'i')) unit = v;
       else if (k === 'tools') tools = String(v ?? '').split(/\s+/).filter((id) => id in names);
       else if (k === 'name') name = String(v ?? '').slice(0, 60);
-      else if (known.has(k) && parseNum(v) != null && parseNum(v)! >= 0) got[k] = parseNum(v)!;
+      // our own file: every stored value comes back (also layers and bags; some are below 0, e.g. a valley or a turned bag)
+      else if (k !== 'key' && /^[A-Za-z][A-Za-z0-9]{0,15}$/.test(k) && parseNum(v) != null && Math.abs(parseNum(v)!) < 1e6 && (!/(N$)/.test(k) || (parseNum(v)! >= 0 && parseNum(v)! <= 100))) got[k] = parseNum(v)!;
       else if (k && k !== 'key') skipped++;
     }
   } else {
@@ -110,6 +110,8 @@ export async function upload(file: File, st: Store, names: Record<string, string
   const nn = Object.values(newNotes).reduce((a, l) => a + l.length, 0);
   const n = Object.keys(got).length;
   if (!n && !nn) return { ok: false, msg: 'No values in this file fit the tools. Use a file downloaded here, or rows with Tool, What, Value and Unit.' };
+  // the file's substrate replaces the one here, so no old layer or bag stays behind
+  if (data && Object.keys(got).some((k) => /^(s\d+[a-z]|bg)/.test(k))) Object.keys(st.v).forEach((k) => { if (/^(sN$|s\d+[a-z]|bg)/.test(k)) delete st.v[k]; });
   Object.assign(st.v, got); st.unit = unit; if (name !== undefined) st.name = name;
   if (nn) { st.notes = newNotes; st.float = { side: [], groups: [] }; }
   save(st);

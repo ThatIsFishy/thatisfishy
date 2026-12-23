@@ -10,6 +10,7 @@ import { UNITS, show, num, parseNum, fmt, save, type Store, type Values, type Ki
 import { tankCalc, renderSize, SHAPES, type P } from './tool-size';
 import { inside, type Floor, type Layer, OTHER, TYPES, esc, floorOf, gapTop, gapType, has0, layersOf, maxPts, migrate, setSide, sideLen, sidePts, subCalc, thicknessFn, topOf, outlineOf, readOutline, setOutline, startOutline, type OSide, matchCandidates, applyMatch, makeParallel, intoTank, ringNo, maxShapePts, sideWhere, toShape } from './substrate/model';
 import { LOCK, OPEN, type Side, W, sideSvg, topSvg, viewName, TOPMAP } from './substrate/draw';
+import { mountBags, readBags, type BagUI } from './substrate/bags';
 export { TYPES, subCalc, layersOf, maxPts, setSide } from './substrate/model';
 
 // ---------- the card ----------
@@ -115,10 +116,11 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   box.innerHTML = `<h2 class="tl-name">${esc(name)}${ctx.strip ?? ''}</h2>
     ${tankLine}<div class="ss-tank" data-tank ${f ? 'hidden' : ''}></div>
     <div class="sz-grid"><div class="sz-left"><div class="ss-layers">${layerHtml}</div>
-      <button type="button" class="sz-mini" data-ladd>+ Add a layer</button>
+      <div class="ss-bags" data-bags></div>
+      <div class="ss-addrow"><button type="button" class="sz-mini" data-ladd>+ Add a layer</button>${f ? '<button type="button" class="sz-mini" data-badd>+ Add a bag</button><small data-bcount aria-live="polite"></small>' : ''}</div>
       <p class="sz-legend"><span class="sz-star">*</span> Needed for the result.</p></div>
     <div class="sz-right">${f ? `<figure class="sz-draw"><figcaption>Seen from above</figcaption>${cyl ? `<button type="button" class="ss-smooth ss-oswitch" role="switch" aria-checked="${OUTEDIT}" data-outedit><span class="ss-sw" aria-hidden="true"></span>Edit layer shape</button>` : ''}<div class="ss-snaprow"><button type="button" class="ss-smooth" role="switch" aria-checked="${v.zS !== 0}" data-snapall><span class="ss-sw" aria-hidden="true"></span>Snapping</button><details class="ss-snap"><summary aria-label="Snapping options" title="Snapping options"></summary><div class="ss-snapbox">
-    ${[['zL', 'Layer to layer', 'a point jumps onto another layer\'s corner or side'], ['zG', 'Glass to layer', 'a point jumps onto the glass'], ['zP', 'Parallel', 'level with the next point, parallel to the glass'], ['zR', '90°', 'a right angle at the point']].map(([k, lab, tip]) => `<label class="sz-tick" title="${tip}"><input type="checkbox" data-snapk="${k}" ${v[k] !== 0 ? 'checked' : ''} ${v.zS === 0 ? 'disabled' : ''}> ${lab}</label>`).join('')}
+    ${[['zB', 'Bags', 'bags jump too, by the other ticked boxes'], ['zL', 'Layer to layer', 'a point jumps onto another layer\'s corner or side'], ['zG', 'Glass to layer', 'a point jumps onto the glass'], ['zP', 'Parallel', 'level with the next point, parallel to the glass'], ['zR', '90°', 'a right angle at the point']].map(([k, lab, tip]) => `<label class="sz-tick" title="${tip}"><input type="checkbox" data-snapk="${k}" ${v[k] !== 0 ? 'checked' : ''} ${v.zS === 0 ? 'disabled' : ''}> ${lab}</label>`).join('')}
     <p class="ss-gaphelp">Works while you drag the corners and sides of an outline (within about 1 ${lenU}).</p></div></details></div><div data-top></div><p class="sz-hint" data-thint aria-live="polite"></p></figure>
       <figure class="sz-draw"><figcaption>Seen from the side <span class="ss-viewname" data-viewname></span></figcaption><p class="ss-rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg> Drag to rotate</p><div class="ss-views" role="group" aria-label="Turn the side view">${['Front', 'Right', 'Back', 'Left'].map((n, i) => `<button type="button" class="sz-mini" data-view="${i * 90}">${n}</button>`).join('')}</div><div class="ss-sidebox" data-side></div><p class="sz-hint" data-shint aria-live="polite"></p></figure>` : ''}</div></div>
     <div class="tl-out" data-sout></div><div class="sz-notes" data-snotes></div>`;
@@ -129,12 +131,13 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
   if (!f) drawTank();
   box.querySelector('[data-tankedit]')?.addEventListener('click', () => { tankBox.hidden = !tankBox.hidden; if (!tankBox.hidden) drawTank(); });
 
-  let side: Side | null = null;
+  let side: Side | null = null, bags: BagUI | null = null;
   function update() {
     const uu = st.unit, S = subCalc(v, uu);
     const tw = box.querySelector<HTMLElement>('[data-tw]'); if (tw) tw.textContent = fmt('vol', S.water ?? null, uu);
     const top = box.querySelector<HTMLElement>('[data-top]'); if (top && S.floor) top.innerHTML = topSvg(S, v, VIEW, SEL, uu, EDIT());
     const sd = box.querySelector<HTMLElement>('[data-side]'); if (sd && S.floor) { side = sideSvg(S, v, VIEW, uu); sd.innerHTML = side.svg; const vn = box.querySelector<HTMLElement>('[data-viewname]'); if (vn) vn.textContent = `(${viewName(VIEW)})`; }
+    bags?.cards(); bags?.draw();
     const out = box.querySelector<HTMLElement>('[data-sout]')!, notes = box.querySelector<HTMLElement>('[data-snotes]')!;
     if (!S.tankOk) { out.innerHTML = '<p class="sz-need">I do not like guessing. Please fill in your tank first.</p>'; notes.innerHTML = ''; return; }
     if (S.missing.length) { out.innerHTML = `<p class="sz-need">I do not like guessing. Please fill in ${S.missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}.</p>`; notes.innerHTML = ''; return; }
@@ -143,7 +146,7 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
       + row('Substrate', fmt('vol', S.litres!, uu), true) + row('Dry weight (about)', fmt('mass', S.dry!, uu)) + row('Wet weight (about)', fmt('mass', S.wet!, uu))
       + (S.waterLeft !== undefined ? row('Total water in the tank (swimming space + water in the substrate)', fmt('vol', S.waterLeft, uu)) + row('Swimming space for the fish (about)', fmt('vol', S.swim!, uu)) : '')
       + (S.error ? `<p class="sz-need sz-err">${esc(S.error)}</p>` : '');
-    notes.innerHTML = S.notes.map((x) => `<p>${esc(x)}</p>`).join('');
+    notes.innerHTML = [...S.notes, ...(readBags(v).length ? ['! The bags are not counted in these results yet. That comes in a later step.'] : [])].map((x) => `<p>${esc(x)}</p>`).join('');
     box.querySelectorAll<HTMLInputElement>('.ss-layers [data-k]').forEach((i) => i.classList.toggle('sz-bad', S.bad.includes(i.dataset.k!)));
   }
 
@@ -480,6 +483,6 @@ export function renderSubstrate(box: HTMLElement, st: Store, name: string, onCha
     const end = () => { if (mode === 'move') { save(st); onChange(); } mode = null; sideBox.classList.remove('ss-lift', 'ss-turning'); if (!hint?.querySelector('[data-hyes]')) say(idle); };
     sideBox.addEventListener('pointerup', end); sideBox.addEventListener('pointercancel', end);
   }
+  if (f && box.querySelector('[data-badd]')) bags = mountBags({ box, st, f: () => floorOf(v)!, maxH: () => { const t2 = tankCalc(v), H = t2.shape === 1 ? v.cS ?? 0 : v.H ?? 0; return H > 0 ? H - (t2.glass ? (v.gB ?? 0) / 10 : 0) : Infinity; }, onChange: () => { update(); onChange(); } });
   update();
 }
-
