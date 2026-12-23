@@ -121,8 +121,15 @@ for (const [device, opt] of [['computer', { viewport: { width: 1600, height: 110
   await p.click('[data-bcard="0"] [data-block]');
   const bg = await p.locator('[data-bf="0:z"]').evaluate((e) => getComputedStyle(e).backgroundColor), free = await depth.evaluate((e) => getComputedStyle(e).backgroundColor);
   ok(t('a locked box looks locked'), bg !== free, bg);
-  await p.click('[data-lfold="0"]'); ok(t('a layer box folds'), !(await depth.isVisible()));
+  await p.locator('[data-lfold="0"] span').click(); ok(t('a click on the layer heading closes the box'), !(await depth.isVisible()));
   await p.click('[data-lfold="0"]'); ok(t('...and opens again'), await depth.isVisible());
+  // in every corner of the tank, every corner point can change the length
+  await setBags([{ x: 27, y: 17 }]);
+  { let stuck = []; const k2 = await sv(); const unit = await p.evaluate(() => document.querySelector('[data-top] svg polygon[data-bag="0"]').getBBox().width / 15);
+    for (const [name, cx, cy] of [['back left', -1, -1], ['back right', 1, -1], ['front right', 1, 1], ['front left', -1, 1]]) for (let h = 0; h < 4; h++) {
+      await setBags([{ x: 27, y: 17 }]); await drag(topBag(0), cx * 40 * unit * k2, cy * 25 * unit * k2); const a0 = await bag(0), sx = h === 1 || h === 2 ? 1 : -1;
+      await drag(`[data-top] [data-bh="0:${h}"]`, (sx === cx ? -cx : sx) * 5 * unit * k2, 0); const z0 = await bag(0); if (Math.abs(z0.l - a0.l) < 3.5) stuck.push(`${name}/${h}: ${a0.l} -> ${z0.l}`); }
+    ok(t('length can be changed in all four corners'), stuck.length === 0, stuck.join(', ')); }
   while (await p.locator('[data-bdel]').count()) await p.locator('[data-bdel]').first().click();
   await p.locator('[data-badd]').click(); await p.locator('[data-badd]').click();
   for (let i = 0; i < 7; i++) await p.locator('[data-badd]').click();

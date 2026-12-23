@@ -42,10 +42,11 @@ const overlap2 = (A: P[], B: P[]) => [A, B].every((poly) => poly.every((p, i) =>
 }));
 export const bagsOverlap = (a: Bag, b: Bag) => Math.min(a.z + a.t, b.z + b.t) - Math.max(a.z, b.z) > EPS && overlap2(bagCorners(a), bagCorners(b));
 function inGlass(f: Floor, b: Bag): boolean {
-  const C = bagCorners(b);
+  // the same tiny play on every side, whatever the bag's shape: otherwise a bag lying against the glass cannot change its size
+  const C = bagCorners({ ...b, l: b.l - 0.12, w: b.w - 0.12 });
   for (let i = 0; i < 4; i++) for (let s = 0; s < 8; s++) {
-    const p = C[i], q = C[(i + 1) % 4], x = p[0] + ((q[0] - p[0]) * s) / 8, y = p[1] + ((q[1] - p[1]) * s) / 8, d = Math.hypot(b.x - x, b.y - y) || 1;
-    if (!inside([x + ((b.x - x) / d) * 0.05, y + ((b.y - y) / d) * 0.05], f.inner)) return false;
+    const p = C[i], q = C[(i + 1) % 4];
+    if (!inside([p[0] + ((q[0] - p[0]) * s) / 8, p[1] + ((q[1] - p[1]) * s) / 8], f.inner)) return false;
   }
   return true;
 }

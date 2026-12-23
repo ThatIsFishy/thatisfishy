@@ -701,5 +701,7 @@ html.ps-open { overflow: hidden; }
 
 /* the fold arrow on layer and bag boxes; a folded layer shows its title row only (23 Dec) */
 .lab .ss-caret { font-style: normal; color: var(--water); display: inline-block; width: 1rem; }
-.lab .ss-fold { border: 0; background: none; padding: .2rem 0; font: inherit; color: var(--ink); cursor: pointer; }
+.lab .ss-fold { border: 0; background: none; padding: .35rem 0; font: inherit; color: var(--ink); cursor: pointer; flex: 1; text-align: left; }
+.lab .ss-fold b { font: 600 1rem var(--head); margin-right: .4rem; }
+.lab .ss-fold span { color: var(--muted); font-size: .85rem; }
 .lab .ss-layer-card.ss-folded > :not(header) { display: none; }
